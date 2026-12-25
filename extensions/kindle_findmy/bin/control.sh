@@ -1,0 +1,130 @@
+#!/bin/sh
+set -u
+
+EXT_DIR="/mnt/us/extensions/kindle_findmy"
+[ -f "$EXT_DIR/settings.conf" ] && . "$EXT_DIR/settings.conf"
+
+WAKE_INTERVAL_S="${WAKE_INTERVAL_S:-900}"
+BURST_S="${BURST_S:-60}"
+BURST_INTERVAL_MS="${BURST_INTERVAL_MS:-100}"
+CONT_INTERVAL_MS="${CONT_INTERVAL_MS:-1000}"
+TEST_INTERVAL_MS="${TEST_INTERVAL_MS:-100}"
+TEST_SECONDS="${TEST_SECONDS:-1800}"
+SEED_FILE="${SEED_FILE:-/mnt/us/findmy_seed.txt}"
+
+SRC_BIN="/mnt/us/haystack_beacon"
+RUN_BIN="/tmp/haystack_beacon"
+LOG="/tmp/haystack.log"
+PIDFILE="/tmp/kindle_findmy.pid"
+
+msg() {
+    command -v eips >/dev/null 2>&1 && eips 2 35 "$1                                                  " >/dev/null 2>&1 || true
+    echo "$1"
+}
+
+ensure_bin() {
+    if [ ! -x "$RUN_BIN" ]; then
+        cp "$SRC_BIN" "$RUN_BIN" || { msg "FindMy: missing $SRC_BIN"; exit 1; }
+        chmod +x "$RUN_BIN"
+    fi
+}
+
+stop_all() {
+    if [ -f "$PIDFILE" ]; then
+        PID="$(cat "$PIDFILE" 2>/dev/null || true)"
+        [ -n "$PID" ] && kill "$PID" >/dev/null 2>&1 || true
+        rm -f "$PIDFILE"
+    fi
+    killall haystack_beacon >/dev/null 2>&1 || true
+    sleep 1
+    lipc-set-prop com.lab126.powerd preventScreenSaver 0 >/dev/null 2>&1 || true
+    start btmanagerd >/dev/null 2>&1 || true
+    start acsbtfd >/dev/null 2>&1 || true
+}
+
+run_burst_loop() {
+    trap 'killall haystack_beacon >/dev/null 2>&1 || true; lipc-set-prop com.lab126.powerd preventScreenSaver 0 >/dev/null 2>&1 || true; start btmanagerd >/dev/null 2>&1 || true; start acsbtfd >/dev/null 2>&1 || true; exit 0' EXIT INT TERM
+    while true; do
+        PWR_STATE="$(lipc-get-prop com.lab126.powerd state 2>/dev/null || true)"
+        CONN="$(lipc-get-prop com.lab126.btfd BTconnectedDevName 2>/dev/null || true)"
+        if [ "$PWR_STATE" = "active" ] && [ -n "$CONN" ]; then
+            echo "Skipping burst: active with BT device connected ($CONN)" >> "$LOG"
+        else
+            lipc-set-prop com.lab126.powerd preventScreenSaver 1 >/dev/null 2>&1 || true
+            stop acsbtfd >/dev/null 2>&1 || true
+            stop btmanagerd >/dev/null 2>&1 || true
+            "$RUN_BIN" --seed "$SEED_FILE" --interval-ms "$BURST_INTERVAL_MS" --seconds "$BURST_S" >> "$LOG" 2>&1 || true
+            start btmanagerd >/dev/null 2>&1 || true
+            start acsbtfd >/dev/null 2>&1 || true
+            lipc-set-prop com.lab126.powerd preventScreenSaver 0 >/dev/null 2>&1 || true
+        fi
+
+        SLEEP_S=$((WAKE_INTERVAL_S - BURST_S))
+        [ "$SLEEP_S" -lt 30 ] && SLEEP_S=30
+        NOW="$(date -u +%s)"
+        TARGET=$((NOW + SLEEP_S))
+        if command -v rtcwake >/dev/null 2>&1; then
+            echo 0 > /sys/class/rtc/rtc0/wakealarm 2>/dev/null || true
+            rtcwake -m no -s "$SLEEP_S" >> "$LOG" 2>&1 || true
+        elif [ -w /sys/class/rtc/rtc0/wakealarm ]; then
+            echo 0 > /sys/class/rtc/rtc0/wakealarm 2>/dev/null || true
+            echo "$TARGET" > /sys/class/rtc/rtc0/wakealarm 2>/dev/null || true
+        fi
+        echo "Burst done at $NOW; sleeping until $TARGET (alarm=$(cat /sys/class/rtc/rtc0/wakealarm 2>/dev/null || echo none))" >> "$LOG"
+        while [ "$(date -u +%s)" -lt "$TARGET" ]; do
+            sleep 5
+        done
+    done
+}
+
+case "${1:-status}" in
+    start-burst)
+        stop_all
+        ensure_bin
+        : > "$LOG"
+        nohup /bin/sh -c "exec '$EXT_DIR/bin/control.sh' _burst-loop" >/dev/null 2>&1 < /dev/null &
+        echo $! > "$PIDFILE"
+        msg "FindMy: burst started (${BURST_S}s/${WAKE_INTERVAL_S}s)"
+        ;;
+    _burst-loop)
+        ensure_bin
+        run_burst_loop
+        ;;
+    start-continuous)
+        stop_all
+        ensure_bin
+        : > "$LOG"
+        lipc-set-prop com.lab126.powerd preventScreenSaver 1 >/dev/null 2>&1 || true
+        stop acsbtfd >/dev/null 2>&1 || true
+        stop btmanagerd >/dev/null 2>&1 || true
+        nohup "$RUN_BIN" --seed "$SEED_FILE" --interval-ms "$CONT_INTERVAL_MS" >> "$LOG" 2>&1 < /dev/null &
+        echo $! > "$PIDFILE"
+        msg "FindMy: continuous started (${CONT_INTERVAL_MS}ms)"
+        ;;
+    start-test)
+        stop_all
+        ensure_bin
+        : > "$LOG"
+        nohup /tmp/run_beacon.sh --seed "$SEED_FILE" --interval-ms "$TEST_INTERVAL_MS" --seconds "$TEST_SECONDS" >> "$LOG" 2>&1 < /dev/null &
+        echo $! > "$PIDFILE"
+        msg "FindMy: test started (${TEST_INTERVAL_MS}ms/${TEST_SECONDS}s)"
+        ;;
+    stop)
+        stop_all
+        msg "FindMy: stopped, BT restored"
+        ;;
+    status)
+        if pidof haystack_beacon >/dev/null 2>&1; then
+            LAST="$(grep -E 'Broadcasting|Rotated' "$LOG" 2>/dev/null | tail -n 1 || echo running)"
+            msg "ON: $LAST"
+        elif [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then
+            msg "BURST: sleeping between broadcasts"
+        else
+            msg "FindMy: OFF"
+        fi
+        ;;
+    *)
+        echo "Usage: $0 {start-burst|start-continuous|start-test|stop|status}"
+        exit 2
+        ;;
+esac

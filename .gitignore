@@ -1,0 +1,21 @@
+# Secrets & generated keys
+*.key
+*.keys
+*.pem
+findmy_seed.txt
+account.json
+ani_libs.bin
+private/
+
+# External checkouts & local venv
+esp32-findmy-integration/
+.deps/
+.venv/
+
+# Build outputs
+haystack_beacon
+ble_test
+test_derive
+*.o
+*.tmp
+.DS_Store

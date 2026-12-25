@@ -1,0 +1,45 @@
+{
+    "items": [
+        {
+            "name": "Kindle Find My",
+            "priority": 1,
+            "items": [
+                {
+                    "name": "Start (Burst: 60s / 15m)",
+                    "priority": 1,
+                    "exitmenu": false,
+                    "action": "/bin/sh",
+                    "params": "/mnt/us/extensions/kindle_findmy/bin/control.sh start-burst"
+                },
+                {
+                    "name": "Start (Continuous: 1s)",
+                    "priority": 2,
+                    "exitmenu": false,
+                    "action": "/bin/sh",
+                    "params": "/mnt/us/extensions/kindle_findmy/bin/control.sh start-continuous"
+                },
+                {
+                    "name": "Start (Test: 100ms, 30m)",
+                    "priority": 3,
+                    "exitmenu": false,
+                    "action": "/bin/sh",
+                    "params": "/mnt/us/extensions/kindle_findmy/bin/control.sh start-test"
+                },
+                {
+                    "name": "Stop & Restore BT",
+                    "priority": 4,
+                    "exitmenu": false,
+                    "action": "/bin/sh",
+                    "params": "/mnt/us/extensions/kindle_findmy/bin/control.sh stop"
+                },
+                {
+                    "name": "Status",
+                    "priority": 5,
+                    "exitmenu": false,
+                    "action": "/bin/sh",
+                    "params": "/mnt/us/extensions/kindle_findmy/bin/control.sh status"
+                }
+            ]
+        }
+    ]
+}
