@@ -48,6 +48,14 @@ flowchart TD
 
 ## Quickstart
 
+For a guided setup covering both OpenHaystack/OpenTagViewer and optional `BeaconStore` registration:
+
+```sh
+python3 scripts/onboard.py
+```
+
+Or run the steps manually:
+
 ### 1. Build & Deploy
 
 Requires `zig` on your host (no compiler needed on the Kindle).
