@@ -237,13 +237,12 @@
 
         <div id="apple-session-panel" class="subpanel hidden">
           <div class="subpanel-head">
-            <span class="subpanel-title">Apple Session</span>
+            <span class="subpanel-title">Apple Sign In</span>
             <span class="badge muted" id="apple-session-badge">logged_out</span>
           </div>
+          <p class="subpanel-note" id="apple-setup-status">Checking local CoreADI &amp; machine setup…</p>
           <div class="grid2">
-            <label>CoreADI binary path<input id="apple-coreadi" placeholder=".../CoreADI" /></label>
-            <label>.machine.json path<input id="apple-machine" placeholder=".../.machine.json" /></label>
-            <label>Apple ID email<input id="apple-email" type="email" autocomplete="username" /></label>
+            <label>Apple ID email<input id="apple-email" type="email" autocomplete="username" placeholder="you@icloud.com" /></label>
             <label>Password<input id="apple-password" type="password" autocomplete="current-password" /></label>
           </div>
           <div class="btn-row">
@@ -269,6 +268,13 @@
                 <input id="apple-2fa-code" placeholder="123456" autocomplete="one-time-code" />
               </label>
               <button class="sm" onclick="appleSubmit2faCode()">Submit Code</button>
+            </div>
+          </details>
+          <details>
+            <summary>Advanced: custom CoreADI / machine paths</summary>
+            <div class="grid2">
+              <label>CoreADI.x86_64 path (optional)<input id="apple-coreadi" placeholder="Auto (app data dir)" /></label>
+              <label>machine.json path (optional)<input id="apple-machine" placeholder="Auto (app data dir)" /></label>
             </div>
           </details>
         </div>
@@ -441,7 +447,10 @@
         featBadge.textContent = enabled ? "apple-core enabled" : "apple-core disabled";
         featBadge.className = enabled ? "badge" : "badge warn";
         panel.classList.toggle("hidden", !enabled);
-        if (enabled) await appleRefreshState(true);
+        if (enabled) {
+          await appleCheckLocalSetup();
+          await appleRefreshState(true);
+        }
       } catch (e) {
         msgEl.textContent = "Backend check error: " + e;
         featBadge.textContent = "unavailable";
@@ -486,13 +495,26 @@
       return apple2faMethods[Number(idx)];
     }
 
+    async function appleCheckLocalSetup() {
+      const el = document.getElementById("apple-setup-status");
+      if (!el) return;
+      try {
+        const s = await invoke("apple_local_setup_status");
+        const c = s.coreadi_present ? "CoreADI ready" : "CoreADI missing";
+        const m = s.machine_present ? "machine ready" : "machine missing";
+        el.textContent = c + " · " + m + " (" + s.data_dir + ")";
+      } catch (e) {
+        el.textContent = "Local setup status unavailable.";
+      }
+    }
+
     async function appleLogin() {
-      const coreadiPath = val("apple-coreadi").trim();
-      const machinePath = val("apple-machine").trim();
+      const coreadiPath = val("apple-coreadi").trim() || null;
+      const machinePath = val("apple-machine").trim() || null;
       const username = val("apple-email").trim();
       const password = val("apple-password");
-      if (!coreadiPath || !machinePath || !username || !password) {
-        showBox("key-status", "Fill in CoreADI path, .machine.json path, Apple ID, and password.", "err");
+      if (!username || !password) {
+        showBox("key-status", "Enter your Apple ID email and password.", "err");
         return;
       }
       showBox("key-status", "Signing in via native CoreADI + apple-core...");

@@ -5,9 +5,87 @@ use crate::apple::anisette::{CoreAdiAnisette, MachineFile};
 use crate::apple::http::Http;
 use crate::apple::login::LoginEndpoints;
 use crate::apple::session::{LoginConfig, OpenFinderSession};
-use std::path::Path;
+use serde::Serialize;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use thiserror::Error;
+
+/// Platform-standard application data directory for `findmykindle`.
+pub fn default_app_data_dir() -> PathBuf {
+    #[cfg(target_os = "macos")]
+    if let Ok(home) = std::env::var("HOME") {
+        return PathBuf::from(home).join("Library/Application Support/findmykindle");
+    }
+    #[cfg(target_os = "windows")]
+    if let Ok(appdata) = std::env::var("APPDATA") {
+        return PathBuf::from(appdata).join("findmykindle");
+    }
+    if let Ok(xdg) = std::env::var("XDG_DATA_HOME") {
+        if !xdg.is_empty() {
+            return PathBuf::from(xdg).join("findmykindle");
+        }
+    }
+    if let Ok(home) = std::env::var("HOME") {
+        return PathBuf::from(home).join(".local/share/findmykindle");
+    }
+    PathBuf::from(".findmykindle")
+}
+
+/// Summary of whether one-time Apple `CoreADI` and virtual machine setup are already present.
+#[derive(Debug, Clone, Serialize)]
+pub struct LocalAppleSetupStatus {
+    pub data_dir: String,
+    pub coreadi_path: String,
+    pub coreadi_present: bool,
+    pub machine_path: String,
+    pub machine_present: bool,
+}
+
+/// Inspect the standard app data directory for `CoreADI.x86_64` and `machine.json`.
+pub fn check_local_setup(data_dir: &Path) -> LocalAppleSetupStatus {
+    let coreadi = data_dir.join("CoreADI.x86_64");
+    let machine = data_dir.join("machine.json");
+    LocalAppleSetupStatus {
+        data_dir: data_dir.display().to_string(),
+        coreadi_present: coreadi.is_file(),
+        coreadi_path: coreadi.display().to_string(),
+        machine_present: machine.is_file(),
+        machine_path: machine.display().to_string(),
+    }
+}
+
+fn random_uuid_v4_upper() -> String {
+    use rand_core::{OsRng, RngCore};
+    let mut b = [0u8; 16];
+    OsRng.fill_bytes(&mut b);
+    b[6] = (b[6] & 0x0f) | 0x40;
+    b[8] = (b[8] & 0x3f) | 0x80;
+    format!(
+        "{:02X}{:02X}{:02X}{:02X}-{:02X}{:02X}-{:02X}{:02X}-{:02X}{:02X}-{:02X}{:02X}{:02X}{:02X}{:02X}{:02X}",
+        b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7],
+        b[8], b[9], b[10], b[11], b[12], b[13], b[14], b[15]
+    )
+}
+
+/// Generate a fresh unprovisioned virtual machine `MachineFile` with random UUIDs
+/// and the patched `Mac OS X;13.1;22C65` client info.
+pub fn generate_fresh_machine() -> MachineFile {
+    use rand_core::{OsRng, RngCore};
+    let mut host_uuid = [0u8; 16];
+    OsRng.fill_bytes(&mut host_uuid);
+    MachineFile {
+        host_uuid,
+        identity: crate::apple::anisette::MachineIdentity {
+            device_id: random_uuid_v4_upper(),
+            local_user_uuid: random_uuid_v4_upper(),
+            client_info: crate::apple_anisette::DEFAULT_MAC_CLIENT_INFO.to_string(),
+            serial: None,
+            routing: None,
+            provisioned_at: None,
+        },
+        store_export: Vec::new(),
+    }
+}
 
 #[derive(Debug, Error)]
 pub enum CoreAdiLoaderError {

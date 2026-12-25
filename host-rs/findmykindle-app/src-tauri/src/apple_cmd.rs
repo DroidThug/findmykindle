@@ -5,7 +5,9 @@ use findmykindle_core::apple::cloudkit::CloudKitApi;
 use findmykindle_core::apple::login::{LoginResult, LoginState, SecondFactorMethod};
 use findmykindle_core::apple::session::{zeroize_password, OpenFinderSession};
 use findmykindle_core::cloudkit_save::build_record_save_url;
-use findmykindle_core::coreadi_anisette::open_session_with_coreadi;
+use findmykindle_core::coreadi_anisette::{
+    check_local_setup, default_app_data_dir, open_session_with_coreadi, LocalAppleSetupStatus,
+};
 use serde::Serialize;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -70,18 +72,45 @@ fn map_login_result(res: LoginResult) -> LoginResultDto {
 }
 
 #[tauri::command]
+pub fn apple_local_setup_status() -> LocalAppleSetupStatus {
+    let dir = default_app_data_dir();
+    check_local_setup(&dir)
+}
+
+#[tauri::command]
 pub async fn apple_login(
     state: tauri::State<'_, AppleState>,
-    coreadi_path: String,
-    machine_path: String,
+    coreadi_path: Option<String>,
+    machine_path: Option<String>,
     username: String,
     password: String,
     timezone: Option<String>,
     locale: Option<String>,
 ) -> Result<LoginResultDto, String> {
+    let dir = default_app_data_dir();
+    let coreadi = coreadi_path
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| dir.join("CoreADI.x86_64").display().to_string());
+    let machine = machine_path
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| dir.join("machine.json").display().to_string());
+
+    if !Path::new(&coreadi).is_file() {
+        return Err(format!(
+            "CoreADI not found at {coreadi}. First-time setup needs iTunes 12.8.3 CoreADI.x86_64 (or set it under Advanced)."
+        ));
+    }
+    if !Path::new(&machine).is_file() {
+        return Err(format!(
+            "Provisioned machine file not found at {machine}. Set it under Advanced or provision one first."
+        ));
+    }
+
     let (session, _anisette) = open_session_with_coreadi(
-        Path::new(&coreadi_path),
-        Path::new(&machine_path),
+        Path::new(&coreadi),
+        Path::new(&machine),
         None,
         timezone.as_deref().filter(|s| !s.is_empty()),
         locale.as_deref().filter(|s| !s.is_empty()),
