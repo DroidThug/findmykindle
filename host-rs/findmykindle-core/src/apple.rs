@@ -4,7 +4,8 @@
 //! `cargo build --features apple-core`
 
 pub use apple_core::{
-    cloudkit, gsa, keychain, login, reports, session, Error as AppleError, Result as AppleResult,
+    anisette, cloudkit, gsa, http, keychain, login, reports, session, Error as AppleError,
+    Result as AppleResult,
 };
 
 /// Re-export the patched default client-info string expected by Apple's GSA edge.

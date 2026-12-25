@@ -6,6 +6,8 @@ pub mod apple_anisette;
 pub mod beacon_store;
 #[cfg(feature = "apple-core")]
 pub mod cloudkit_save;
+#[cfg(feature = "apple-core")]
+pub mod coreadi_anisette;
 pub mod keygen;
 pub mod seed;
 pub mod ssh;

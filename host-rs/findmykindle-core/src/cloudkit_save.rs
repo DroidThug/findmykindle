@@ -171,6 +171,22 @@ fn pb_varint_field(field_num: u64, value: u64, out: &mut Vec<u8>) {
     encode_pb_varint(value, out);
 }
 
+/// Frame a serialized CloudKit `RequestOperation` as varint length-delimited + gzip,
+/// matching `apple-core`'s `CloudKitClient::post_operation` wire encoding.
+pub fn encode_delimited_gzip(request_op_bytes: &[u8]) -> Result<Vec<u8>, std::io::Error> {
+    use flate2::write::GzEncoder;
+    use flate2::Compression;
+    use std::io::Write;
+
+    let mut framed = Vec::with_capacity(10 + request_op_bytes.len());
+    encode_pb_varint(request_op_bytes.len() as u64, &mut framed);
+    framed.extend_from_slice(request_op_bytes);
+
+    let mut enc = GzEncoder::new(Vec::new(), Compression::default());
+    enc.write_all(&framed)?;
+    enc.finish()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -248,6 +264,17 @@ mod tests {
         let mut expected_tag_210 = Vec::new();
         encode_pb_varint((OPERATION_RECORD_SAVE as u64) << 3 | 2, &mut expected_tag_210);
         assert!(encoded.starts_with(&expected_tag_210));
+
+        // Verify gzip + length-delimited wire framing round-trips.
+        let gz = encode_delimited_gzip(&encoded).unwrap();
+        assert!(gz.starts_with(&[0x1f, 0x8b]));
+        let mut dec = flate2::read::GzDecoder::new(gz.as_slice());
+        let mut out = Vec::new();
+        std::io::Read::read_to_end(&mut dec, &mut out).unwrap();
+        let mut prefix = Vec::new();
+        encode_pb_varint(encoded.len() as u64, &mut prefix);
+        assert_eq!(out[..prefix.len()], prefix[..]);
+        assert_eq!(&out[prefix.len()..], encoded.as_slice());
 
         // Verify save_semantics = 2 (tag 0x30, value 0x02) and merge = false (tag 0x10, value 0x00).
         assert!(encoded.windows(2).any(|w| w == [0x10, 0x00]));
