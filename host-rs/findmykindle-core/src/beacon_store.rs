@@ -343,6 +343,130 @@ pub fn select_zone_identity_x(
     }
 }
 
+/// Generated identity for a new `MasterBeaconRecord` + `BeaconNamingRecord` pair.
+#[derive(Debug, Clone)]
+pub struct BeaconIdentity {
+    pub record_id: String,
+    pub naming_id: String,
+    pub name: String,
+    pub emoji: String,
+    pub private_scalar: [u8; 28],
+    pub public_uncompressed: Vec<u8>,
+    pub skn: [u8; 32],
+    pub sks: [u8; 32],
+    pub paired_at_unix: i64,
+    pub stable_identifier: String,
+}
+
+fn random_uuid_v4_upper() -> String {
+    let mut b = [0u8; 16];
+    OsRng.fill_bytes(&mut b);
+    b[6] = (b[6] & 0x0f) | 0x40;
+    b[8] = (b[8] & 0x3f) | 0x80;
+    format!(
+        "{:02X}{:02X}{:02X}{:02X}-{:02X}{:02X}-{:02X}{:02X}-{:02X}{:02X}-{:02X}{:02X}{:02X}{:02X}{:02X}{:02X}",
+        b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7],
+        b[8], b[9], b[10], b[11], b[12], b[13], b[14], b[15]
+    )
+}
+
+/// Generate a fresh `BeaconIdentity` (P-224 keypair + `skn`/`sks` + UUIDs) matching `records.py:make_identity`.
+pub fn make_beacon_identity(name: &str, emoji: &str, paired_at_unix: i64) -> BeaconIdentity {
+    use p224::elliptic_curve::sec1::ToEncodedPoint as _;
+    let secret = p224::SecretKey::random(&mut OsRng);
+    let mut private_scalar = [0u8; 28];
+    private_scalar.copy_from_slice(&secret.to_bytes());
+    let public_uncompressed = secret.public_key().to_encoded_point(false).as_bytes().to_vec();
+
+    let mut skn = [0u8; 32];
+    let mut sks = [0u8; 32];
+    OsRng.fill_bytes(&mut skn);
+    OsRng.fill_bytes(&mut sks);
+
+    let record_id = random_uuid_v4_upper();
+    let naming_id = random_uuid_v4_upper();
+    let hex_id: String = record_id.chars().filter(|c| *c != '-').collect();
+    let stable_identifier = format!("2001~#{}~#{}", &hex_id[..16], &hex_id[20..]);
+
+    BeaconIdentity {
+        record_id,
+        naming_id,
+        name: name.to_string(),
+        emoji: emoji.to_string(),
+        private_scalar,
+        public_uncompressed,
+        skn,
+        sks,
+        paired_at_unix,
+        stable_identifier,
+    }
+}
+
+/// Convert a `BeaconIdentity` into the `SeedRecord` format written to `/var/local/findmy_seed.txt`.
+pub fn identity_to_seed(id: &BeaconIdentity) -> crate::seed::SeedRecord {
+    crate::seed::SeedRecord {
+        paired_at_unix: id.paired_at_unix,
+        master_key_hex: hex::encode(id.private_scalar),
+        skn_hex: hex::encode(id.skn),
+    }
+}
+
+/// Encrypted field entry ready to be serialized into a CloudKit `Record`.
+#[derive(Debug, Clone)]
+pub struct EncryptedRecordField {
+    pub name: String,
+    pub value_type: i32,
+    pub ciphertext: Vec<u8>,
+}
+
+/// Safety check ensuring newly generated record IDs never collide with `baseline_ids`.
+pub fn assert_no_baseline_collision(
+    id: &BeaconIdentity,
+    baseline_ids: &[String],
+) -> Result<(), BeaconStoreError> {
+    if baseline_ids.iter().any(|b| b == &id.record_id || b == &id.naming_id) {
+        return Err(BeaconStoreError::ZoneKey(
+            "generated record ID collides with existing BeaconStore record".into(),
+        ));
+    }
+    Ok(())
+}
+
+/// Encrypt the core `BeaconNamingRecord` fields (`name`, `emoji`, `associatedBeacon`) for CloudKit.
+pub fn encrypt_naming_fields(
+    id: &BeaconIdentity,
+    master_key: &[u8; 16],
+) -> Result<Vec<EncryptedRecordField>, BeaconStoreError> {
+    // CloudKit stringValue = field 1 length-delimited UTF-8; type 1 = STRING_TYPE
+    let encode_str = |s: &str| {
+        let mut v = Vec::with_capacity(2 + s.len());
+        v.push(0x0a);
+        v.extend_from_slice(&der::encode_length(s.len()));
+        v.extend_from_slice(s.as_bytes());
+        v
+    };
+    let pairs = [
+        ("name", id.name.as_str()),
+        ("emoji", id.emoji.as_str()),
+        ("associatedBeacon", id.record_id.as_str()),
+    ];
+    let mut out = Vec::with_capacity(pairs.len());
+    for (fname, val) in pairs {
+        let ctx = FieldContext {
+            zone_name: "BeaconStore".into(),
+            record_name: id.naming_id.clone(),
+            field_name: fname.into(),
+        };
+        let ct = encrypt_field(&encode_str(val), master_key, &ctx)?;
+        out.push(EncryptedRecordField {
+            name: fname.into(),
+            value_type: 1,
+            ciphertext: ct,
+        });
+    }
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -405,5 +529,35 @@ mod tests {
         let meta_pt = decrypt_field(&parsed.meta, &unwrapped, &FieldContext::none(), true).unwrap();
         let expected = sequence(&[&tlv(0xa1, &sequence(&[&integer(0), &octets(&[])]))]);
         assert_eq!(meta_pt, expected);
+    }
+
+    #[test]
+    fn test_identity_naming_fields_and_collision_guard() {
+        use apple_core::cloudkit::pcs::{decrypt_field, FieldContext, UnwrappedProtection};
+
+        let id = make_beacon_identity("Kindle", "📖", 1_798_201_119);
+        assert_eq!(id.record_id.len(), 36);
+        assert_eq!(id.public_uncompressed.len(), 57);
+        assert!(assert_no_baseline_collision(&id, &["OTHER-ID".into()]).is_ok());
+        assert!(assert_no_baseline_collision(&id, &[id.record_id.clone()]).is_err());
+
+        let seed = identity_to_seed(&id);
+        assert_eq!(seed.master_key_hex.len(), 56);
+        assert_eq!(seed.skn_hex.len(), 64);
+
+        let master_key = [0x55u8; 16];
+        let fields = encrypt_naming_fields(&id, &master_key).unwrap();
+        assert_eq!(fields.len(), 3);
+
+        let unwrapped = UnwrappedProtection::bare(master_key.to_vec());
+        for f in &fields {
+            let ctx = FieldContext {
+                zone_name: "BeaconStore".into(),
+                record_name: id.naming_id.clone(),
+                field_name: f.name.clone(),
+            };
+            let pt = decrypt_field(&f.ciphertext, &unwrapped, &ctx, true).unwrap();
+            assert_eq!(pt[0], 0x0a);
+        }
     }
 }
