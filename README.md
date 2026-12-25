@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/logo.png" alt="findmykindle logo" width="180" />
+  <img src="assets/banner.jpg" alt="findmykindle banner" width="100%" />
 </p>
 
 <h1 align="center">findmykindle</h1>
