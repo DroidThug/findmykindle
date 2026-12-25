@@ -432,35 +432,121 @@ pub fn assert_no_baseline_collision(
     Ok(())
 }
 
-/// Encrypt the core `BeaconNamingRecord` fields (`name`, `emoji`, `associatedBeacon`) for CloudKit.
+/// Apple epoch offset: 2001-01-01T00:00:00Z in Unix seconds.
+const APPLE_EPOCH_UNIX: i64 = 978_307_200;
+
+fn encode_pb_varint(mut v: u64, out: &mut Vec<u8>) {
+    loop {
+        let byte = (v & 0x7f) as u8;
+        v >>= 7;
+        if v == 0 {
+            out.push(byte);
+            break;
+        }
+        out.push(byte | 0x80);
+    }
+}
+
+fn encode_ck_string(s: &str) -> Vec<u8> {
+    let mut v = Vec::with_capacity(2 + s.len());
+    v.push(0x0a);
+    encode_pb_varint(s.len() as u64, &mut v);
+    v.extend_from_slice(s.as_bytes());
+    v
+}
+
+fn encode_ck_bytes(b: &[u8]) -> Vec<u8> {
+    // CloudKit EncryptedValue.bytes_value = field 2 (tag 0x12)
+    let mut v = Vec::with_capacity(2 + b.len());
+    v.push(0x12);
+    encode_pb_varint(b.len() as u64, &mut v);
+    v.extend_from_slice(b);
+    v
+}
+
+fn encode_ck_int64(n: i64) -> Vec<u8> {
+    // CloudKit EncryptedValue.int64_value = field 3 (tag 0x18)
+    let mut v = Vec::with_capacity(11);
+    v.push(0x18);
+    encode_pb_varint(n as u64, &mut v);
+    v
+}
+
+fn encode_ck_date(unix_ts: i64) -> Vec<u8> {
+    // CloudKit EncryptedValue.date_value = field 6 (tag 0x32), nested Date.time = field 1 double (tag 0x09)
+    let secs = (unix_ts - APPLE_EPOCH_UNIX) as f64;
+    let mut v = Vec::with_capacity(11);
+    v.push(0x32);
+    v.push(9);
+    v.push(0x09);
+    v.extend_from_slice(&secs.to_le_bytes());
+    v
+}
+
+/// Encrypt all `MasterBeaconRecord` fields matching `records.py:make_identity`.
+pub fn encrypt_master_fields(
+    id: &BeaconIdentity,
+    master_key: &[u8; 16],
+) -> Result<Vec<EncryptedRecordField>, BeaconStoreError> {
+    let mut priv_blob = Vec::with_capacity(id.public_uncompressed.len() + 28);
+    priv_blob.extend_from_slice(&id.public_uncompressed);
+    priv_blob.extend_from_slice(&id.private_scalar);
+
+    // CloudKit ValueType tags: 1 = STRING, 2 = INT64, 4 = DATE, 5 = ENCRYPTED_BYTES
+    let specs: [(&str, i32, Vec<u8>); 12] = [
+        ("privateKey", 5, encode_ck_bytes(&priv_blob)),
+        ("publicKey", 5, encode_ck_bytes(&id.public_uncompressed)),
+        ("sharedSecret", 5, encode_ck_bytes(&id.skn)),
+        ("sharedSecret2", 5, encode_ck_bytes(&id.sks)),
+        ("pairingDate", 4, encode_ck_date(id.paired_at_unix)),
+        ("model", 1, encode_ck_string("Kindle")),
+        ("systemVersion", 1, encode_ck_string("1.0")),
+        ("vendorId", 2, encode_ck_int64(76)),
+        ("productId", 2, encode_ck_int64(21760)),
+        ("stableIdentifier", 1, encode_ck_string(&id.stable_identifier)),
+        ("isZeus", 2, encode_ck_int64(0)),
+        ("batteryLevel", 2, encode_ck_int64(100)),
+    ];
+
+    let mut out = Vec::with_capacity(specs.len());
+    for (fname, value_type, pt) in specs {
+        let ctx = FieldContext {
+            zone_name: "BeaconStore".into(),
+            record_name: id.record_id.clone(),
+            field_name: fname.into(),
+        };
+        let ciphertext = encrypt_field(&pt, master_key, &ctx)?;
+        out.push(EncryptedRecordField {
+            name: fname.into(),
+            value_type,
+            ciphertext,
+        });
+    }
+    Ok(out)
+}
+
+/// Encrypt the core `BeaconNamingRecord` fields (`name`, `emoji`, `associatedBeacon`, `roleId`).
 pub fn encrypt_naming_fields(
     id: &BeaconIdentity,
     master_key: &[u8; 16],
 ) -> Result<Vec<EncryptedRecordField>, BeaconStoreError> {
-    // CloudKit stringValue = field 1 length-delimited UTF-8; type 1 = STRING_TYPE
-    let encode_str = |s: &str| {
-        let mut v = Vec::with_capacity(2 + s.len());
-        v.push(0x0a);
-        v.extend_from_slice(&der::encode_length(s.len()));
-        v.extend_from_slice(s.as_bytes());
-        v
-    };
-    let pairs = [
-        ("name", id.name.as_str()),
-        ("emoji", id.emoji.as_str()),
-        ("associatedBeacon", id.record_id.as_str()),
+    let specs: [(&str, i32, Vec<u8>); 4] = [
+        ("name", 1, encode_ck_string(&id.name)),
+        ("emoji", 1, encode_ck_string(&id.emoji)),
+        ("associatedBeacon", 1, encode_ck_string(&id.record_id)),
+        ("roleId", 2, encode_ck_int64(999)),
     ];
-    let mut out = Vec::with_capacity(pairs.len());
-    for (fname, val) in pairs {
+    let mut out = Vec::with_capacity(specs.len());
+    for (fname, value_type, pt) in specs {
         let ctx = FieldContext {
             zone_name: "BeaconStore".into(),
             record_name: id.naming_id.clone(),
             field_name: fname.into(),
         };
-        let ct = encrypt_field(&encode_str(val), master_key, &ctx)?;
+        let ct = encrypt_field(&pt, master_key, &ctx)?;
         out.push(EncryptedRecordField {
             name: fname.into(),
-            value_type: 1,
+            value_type,
             ciphertext: ct,
         });
     }
@@ -546,18 +632,30 @@ mod tests {
         assert_eq!(seed.skn_hex.len(), 64);
 
         let master_key = [0x55u8; 16];
-        let fields = encrypt_naming_fields(&id, &master_key).unwrap();
-        assert_eq!(fields.len(), 3);
+        let naming_fields = encrypt_naming_fields(&id, &master_key).unwrap();
+        assert_eq!(naming_fields.len(), 4);
+
+        let master_fields = encrypt_master_fields(&id, &master_key).unwrap();
+        assert_eq!(master_fields.len(), 12);
 
         let unwrapped = UnwrappedProtection::bare(master_key.to_vec());
-        for f in &fields {
+        for f in &naming_fields {
             let ctx = FieldContext {
                 zone_name: "BeaconStore".into(),
                 record_name: id.naming_id.clone(),
                 field_name: f.name.clone(),
             };
             let pt = decrypt_field(&f.ciphertext, &unwrapped, &ctx, true).unwrap();
-            assert_eq!(pt[0], 0x0a);
+            assert!(!pt.is_empty());
+        }
+        for f in &master_fields {
+            let ctx = FieldContext {
+                zone_name: "BeaconStore".into(),
+                record_name: id.record_id.clone(),
+                field_name: f.name.clone(),
+            };
+            let pt = decrypt_field(&f.ciphertext, &unwrapped, &ctx, true).unwrap();
+            assert!(!pt.is_empty());
         }
     }
 }
