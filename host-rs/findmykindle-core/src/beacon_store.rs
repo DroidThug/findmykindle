@@ -558,6 +558,70 @@ pub fn digest_bytes(data: &[u8]) -> String {
     hex::encode(Sha256::digest(data))
 }
 
+/// Encode a length-delimited protobuf field (`field_num << 3 | 2`).
+fn pb_len_delim(field_num: u64, payload: &[u8], out: &mut Vec<u8>) {
+    encode_pb_varint((field_num << 3) | 2, out);
+    encode_pb_varint(payload.len() as u64, out);
+    out.extend_from_slice(payload);
+}
+
+/// Encode a varint protobuf field (`field_num << 3 | 0`).
+fn pb_varint_field(field_num: u64, value: u64, out: &mut Vec<u8>) {
+    encode_pb_varint(field_num << 3, out);
+    encode_pb_varint(value, out);
+}
+
+/// Serialize a complete CloudKit `Record` (`zone = BeaconStore`) to protobuf wire bytes.
+///
+/// Field numbers match Apple's `cloudkit.proto` `Record`, `RecordIdentifier`, `RecordType`,
+/// `RecordField`, `RecordFieldValue`, and `ProtectionInfo`.
+pub fn encode_cloudkit_record(
+    record_name: &str,
+    record_type: &str,
+    protection_info_der: &[u8],
+    fields: &[EncryptedRecordField],
+) -> Vec<u8> {
+    // Identifier { value: string (1), type: int (2) = 1 (RECORD) }
+    let mut rec_val = Vec::new();
+    pb_len_delim(1, record_name.as_bytes(), &mut rec_val);
+    pb_varint_field(2, 1, &mut rec_val);
+
+    let mut zone_val = Vec::new();
+    pb_len_delim(1, b"BeaconStore", &mut zone_val);
+    let mut zone_id = Vec::new();
+    pb_len_delim(1, &zone_val, &mut zone_id);
+
+    let mut rec_id = Vec::new();
+    pb_len_delim(1, &rec_val, &mut rec_id);
+    pb_len_delim(2, &zone_id, &mut rec_id);
+
+    let mut rtype = Vec::new();
+    pb_len_delim(1, record_type.as_bytes(), &mut rtype);
+
+    let mut pinfo = Vec::new();
+    pb_len_delim(1, protection_info_der, &mut pinfo);
+
+    let mut record = Vec::new();
+    pb_len_delim(1, &rec_id, &mut record);
+    pb_len_delim(2, &rtype, &mut record);
+    for f in fields {
+        let mut f_ident = Vec::new();
+        pb_len_delim(1, f.name.as_bytes(), &mut f_ident);
+
+        let mut f_val = Vec::new();
+        pb_varint_field(1, f.value_type as u64, &mut f_val);
+        pb_len_delim(2, &f.ciphertext, &mut f_val);
+        pb_varint_field(10, 1, &mut f_val); // is_encrypted = true
+
+        let mut field = Vec::new();
+        pb_len_delim(1, &f_ident, &mut field);
+        pb_len_delim(2, &f_val, &mut field);
+        pb_len_delim(5, &field, &mut record);
+    }
+    pb_len_delim(10, &pinfo, &mut record);
+    record
+}
+
 /// Safe registration journal mirroring `esp32-findmy-integration/host/cloud.py`.
 ///
 /// Tracks strictly our own newly created `(MasterBeaconRecord, BeaconNamingRecord)` pair
@@ -736,5 +800,11 @@ mod tests {
         after.push(id.record_id.clone());
         assert!(j.verify_baseline_intact(&after).is_ok());
         assert!(j.verify_baseline_intact(&["EXISTING-1".into()]).is_err());
+
+        let fields = encrypt_naming_fields(&id, &[0x77u8; 16]).unwrap();
+        let pb = encode_cloudkit_record(&id.naming_id, "BeaconNamingRecord", b"pinfo", &fields);
+        assert!(pb.windows(b"BeaconStore".len()).any(|w| w == b"BeaconStore"));
+        assert!(pb.windows(b"BeaconNamingRecord".len()).any(|w| w == b"BeaconNamingRecord"));
+        assert!(pb.windows(id.naming_id.len()).any(|w| w == id.naming_id.as_bytes()));
     }
 }

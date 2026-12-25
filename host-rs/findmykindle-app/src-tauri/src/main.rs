@@ -1,5 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[cfg(feature = "apple-core")]
+mod apple_cmd;
+
 use findmykindle_core::ssh::KindleClient;
 use findmykindle_core::{keygen, seed};
 use std::path::Path;
@@ -96,16 +99,38 @@ fn deploy_kindle(
 }
 
 fn main() {
-    tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![
-            apple_backend_status,
-            generate_keys,
-            export_seed,
-            check_kindle,
-            deploy_seed,
-            deploy_key,
-            deploy_kindle
-        ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+    #[cfg(feature = "apple-core")]
+    {
+        tauri::Builder::default()
+            .manage(apple_cmd::AppleState::default())
+            .invoke_handler(tauri::generate_handler![
+                apple_backend_status,
+                apple_cmd::apple_session_state,
+                apple_cmd::apple_2fa_methods,
+                apple_cmd::apple_logout,
+                generate_keys,
+                export_seed,
+                check_kindle,
+                deploy_seed,
+                deploy_key,
+                deploy_kindle
+            ])
+            .run(tauri::generate_context!())
+            .expect("error while running tauri application");
+    }
+    #[cfg(not(feature = "apple-core"))]
+    {
+        tauri::Builder::default()
+            .invoke_handler(tauri::generate_handler![
+                apple_backend_status,
+                generate_keys,
+                export_seed,
+                check_kindle,
+                deploy_seed,
+                deploy_key,
+                deploy_kindle
+            ])
+            .run(tauri::generate_context!())
+            .expect("error while running tauri application");
+    }
 }
