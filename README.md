@@ -14,7 +14,7 @@ Turn a jailbroken MediaTek Kindle (`MT8110 Bellatrix`, kernel `4.9.77-lab126`, `
 ## Architecture
 
 ```mermaid
-flowchart LR
+flowchart TD
     subgraph Kindle["Kindle (MT8110 / MT8512)"]
         KUAL["KUAL Menu (UI Toggle & Presets)"] --> UP["Upstart (findmykindle.conf)"]
         UP --> CTRL["control.sh (Burst Loop)"]
@@ -35,15 +35,15 @@ flowchart LR
 ```mermaid
 flowchart TD
     A["Upstart starts _burst-loop"] --> B{"active & BT connected?"}
-    B -- "Yes" --> S["Log skip & go to sleep"]
+    B -- "Yes" --> S["Log skip & wait until next cycle"]
     B -- "No" --> C["Stop acsbtfd & btmanagerd"]
     C --> D["Save & raise preventScreenSaver (if sleeping)"]
     D --> E["Run haystack_beacon (derive current 15m key + battery)"]
     E --> F["Restore btmanagerd, acsbtfd & preventScreenSaver"]
     F --> S
     S --> G["Arm /sys/class/rtc/rtc0/wakealarm via rtcwake"]
-    G --> H["powerd enters mem suspend"]
-    H -->|"RTC IRQ wakes SoC"| A
+    G --> H["Loop waits; powerd suspends to mem only if idle"]
+    H -->|"Timer expires (or RTC IRQ wakes SoC)"| A
 ```
 
 ## Quickstart
