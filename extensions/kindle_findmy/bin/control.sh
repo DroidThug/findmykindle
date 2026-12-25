@@ -16,6 +16,30 @@ SRC_BIN="/mnt/us/haystack_beacon"
 RUN_BIN="/tmp/haystack_beacon"
 LOG="/tmp/haystack.log"
 PIDFILE="/tmp/kindle_findmy.pid"
+LOCKDIR="/tmp/kindle_findmy.lock"
+
+trim_log() {
+    if [ -f "$LOG" ]; then
+        SZ="$(wc -c < "$LOG" 2>/dev/null || echo 0)"
+        if [ "$SZ" -gt 65536 ]; then
+            tail -n 200 "$LOG" > "${LOG}.tmp" 2>/dev/null && mv "${LOG}.tmp" "$LOG" 2>/dev/null || true
+        fi
+    fi
+}
+
+acquire_lock() {
+    for _ in 1 2 3 4 5; do
+        if mkdir "$LOCKDIR" 2>/dev/null; then
+            return 0
+        fi
+        sleep 1
+    done
+    return 1
+}
+
+release_lock() {
+    rmdir "$LOCKDIR" 2>/dev/null || true
+}
 
 msg() {
     command -v eips >/dev/null 2>&1 && eips 2 35 "$1                                                  " >/dev/null 2>&1 || true
@@ -29,6 +53,15 @@ ensure_bin() {
     fi
 }
 
+DID_SET_PSS=0
+
+restore_pss() {
+    if [ "$DID_SET_PSS" = "1" ]; then
+        lipc-set-prop com.lab126.powerd preventScreenSaver 0 >/dev/null 2>&1 || true
+        DID_SET_PSS=0
+    fi
+}
+
 stop_all() {
     if [ -f "$PIDFILE" ]; then
         PID="$(cat "$PIDFILE" 2>/dev/null || true)"
@@ -37,27 +70,34 @@ stop_all() {
     fi
     killall haystack_beacon >/dev/null 2>&1 || true
     sleep 1
-    lipc-set-prop com.lab126.powerd preventScreenSaver 0 >/dev/null 2>&1 || true
     start btmanagerd >/dev/null 2>&1 || true
     start acsbtfd >/dev/null 2>&1 || true
 }
 
 run_burst_loop() {
     trap '' HUP
-    trap 'echo "Burst loop exiting (signal/exit) at $(date -u +%s)" >> "$LOG"; killall haystack_beacon >/dev/null 2>&1 || true; lipc-set-prop com.lab126.powerd preventScreenSaver 0 >/dev/null 2>&1 || true; start btmanagerd >/dev/null 2>&1 || true; start acsbtfd >/dev/null 2>&1 || true; exit 0' EXIT INT TERM
+    trap 'echo "Burst loop exiting (signal/exit) at $(date -u +%s)" >> "$LOG"; killall haystack_beacon >/dev/null 2>&1 || true; restore_pss; start btmanagerd >/dev/null 2>&1 || true; start acsbtfd >/dev/null 2>&1 || true; exit 0' EXIT INT TERM
     while true; do
+        trim_log
         PWR_STATE="$(lipc-get-prop com.lab126.powerd state 2>/dev/null || true)"
         CONN="$(lipc-get-prop com.lab126.btfd BTconnectedDevName 2>/dev/null || true)"
         if [ "$PWR_STATE" = "active" ] && [ -n "$CONN" ]; then
             echo "Skipping burst: active with BT device connected ($CONN)" >> "$LOG"
         else
-            lipc-set-prop com.lab126.powerd preventScreenSaver 1 >/dev/null 2>&1 || true
+            DID_SET_PSS=0
+            if [ "$PWR_STATE" != "active" ]; then
+                OLD_PSS="$(lipc-get-prop com.lab126.powerd preventScreenSaver 2>/dev/null || echo 0)"
+                if [ "$OLD_PSS" != "1" ]; then
+                    lipc-set-prop com.lab126.powerd preventScreenSaver 1 >/dev/null 2>&1 || true
+                    DID_SET_PSS=1
+                fi
+            fi
             stop acsbtfd >/dev/null 2>&1 || true
             stop btmanagerd >/dev/null 2>&1 || true
             "$RUN_BIN" --seed "$SEED_FILE" --interval-ms "$BURST_INTERVAL_MS" --seconds "$BURST_S" >> "$LOG" 2>&1 || true
             start btmanagerd >/dev/null 2>&1 || true
             start acsbtfd >/dev/null 2>&1 || true
-            lipc-set-prop com.lab126.powerd preventScreenSaver 0 >/dev/null 2>&1 || true
+            restore_pss
         fi
 
         SLEEP_S=$((WAKE_INTERVAL_S - BURST_S))
@@ -72,7 +112,11 @@ run_burst_loop() {
             echo "$TARGET" > /sys/class/rtc/rtc0/wakealarm 2>/dev/null || true
         fi
         echo "Burst done at $NOW; sleeping until $TARGET (alarm=$(cat /sys/class/rtc/rtc0/wakealarm 2>/dev/null || echo none))" >> "$LOG"
-        while [ "$(date -u +%s)" -lt "$TARGET" ]; do
+        MAX_WAIT=$((WAKE_INTERVAL_S * 2))
+        while :; do
+            CUR="$(date -u +%s)"
+            [ "$CUR" -ge "$TARGET" ] && break
+            [ $((TARGET - CUR)) -gt "$MAX_WAIT" ] && break
             sleep 5
         done
     done
@@ -80,6 +124,8 @@ run_burst_loop() {
 
 case "${1:-status}" in
     start-burst)
+        acquire_lock || { msg "FindMy: busy"; exit 1; }
+        trap release_lock EXIT
         stop_all
         ensure_bin
         : > "$LOG"
@@ -96,10 +142,11 @@ case "${1:-status}" in
         run_burst_loop
         ;;
     start-continuous)
+        acquire_lock || { msg "FindMy: busy"; exit 1; }
+        trap release_lock EXIT
         stop_all
         ensure_bin
         : > "$LOG"
-        lipc-set-prop com.lab126.powerd preventScreenSaver 1 >/dev/null 2>&1 || true
         stop acsbtfd >/dev/null 2>&1 || true
         stop btmanagerd >/dev/null 2>&1 || true
         nohup "$RUN_BIN" --seed "$SEED_FILE" --interval-ms "$CONT_INTERVAL_MS" >> "$LOG" 2>&1 < /dev/null &
@@ -107,6 +154,8 @@ case "${1:-status}" in
         msg "FindMy: continuous started (${CONT_INTERVAL_MS}ms)"
         ;;
     start-test)
+        acquire_lock || { msg "FindMy: busy"; exit 1; }
+        trap release_lock EXIT
         stop_all
         ensure_bin
         : > "$LOG"
@@ -115,6 +164,8 @@ case "${1:-status}" in
         msg "FindMy: test started (${TEST_INTERVAL_MS}ms/${TEST_SECONDS}s)"
         ;;
     stop)
+        acquire_lock || { msg "FindMy: busy"; exit 1; }
+        trap release_lock EXIT
         stop_all
         msg "FindMy: stopped, BT restored"
         ;;

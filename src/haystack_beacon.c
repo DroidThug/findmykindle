@@ -277,7 +277,7 @@ int main(int argc, char **argv) {
         } else if (strcmp(argv[i], "--seed") == 0 && i + 1 < argc) {
             seed_path = argv[++i];
         } else if (argv[i][0] != '-' && !key_arg) {
-            key_arg = argv[++i];
+            key_arg = argv[i];
         } else {
             fprintf(stderr, "Usage: %s [hex_or_b64_key] [--seed PATH] [--rolling PATH] [--seconds N] [--interval-ms N]\n", argv[0]);
             return 2;
@@ -347,7 +347,14 @@ int main(int argc, char **argv) {
     uint8_t active_key[28];
     if (use_p224) {
         time_t now = time(NULL);
-        p224_idx = (now > paired_at) ? (uint32_t)((now - paired_at) / 900) : 0;
+        uint32_t raw_idx = (now > paired_at) ? (uint32_t)((now - paired_at) / 900) : 0;
+        if (raw_idx > 50000U) {
+            fprintf(stderr, "Clock jump too large (idx=%lu > 50000); refusing to ratchet\n",
+                    (unsigned long)raw_idx);
+            close(fd);
+            return 1;
+        }
+        p224_idx = raw_idx;
         for (uint32_t k = 0; k < p224_idx; k++) findmy_ratchet_seed(cur_seed);
         if (findmy_derive_from_seed(master_key, cur_seed, active_key) < 0) {
             fprintf(stderr, "P-224 key derivation failed\n");
@@ -386,7 +393,7 @@ int main(int argc, char **argv) {
             if (use_p224) {
                 time_t now = time(NULL);
                 uint32_t target = (now > paired_at) ? (uint32_t)((now - paired_at) / 900) : 0;
-                if (target > p224_idx) {
+                if (target > p224_idx && (target - p224_idx) <= 50000U) {
                     while (p224_idx < target) {
                         findmy_ratchet_seed(cur_seed);
                         p224_idx++;
