@@ -1,4 +1,8 @@
-# findmykindle
+<p align="center">
+  <img src="assets/logo.png" alt="findmykindle logo" width="180" />
+</p>
+
+<h1 align="center">findmykindle</h1>
 
 Turn a jailbroken MediaTek Kindle (`MT8110 Bellatrix`, kernel `4.9.77-lab126`, `/dev/stpbt`) into an Apple Find My / OpenHaystack BLE beacon with zero BlueZ dependencies, infinite on-device `secp224r1` key rotation, live battery reporting, and Upstart-supervised RTC wake-and-burst across deep `mem` suspend.
 
