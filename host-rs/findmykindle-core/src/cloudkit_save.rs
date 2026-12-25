@@ -1,0 +1,256 @@
+//! CREATE-only CloudKit `RecordSaveRequest` preparation and protobuf framing for `BeaconStore`.
+//!
+//! Combines the building blocks from [`crate::beacon_store`] into a single locally verified
+//! registration bundle ([`PreparedRegistration`]) and encodes the corresponding CloudKit
+//! `RequestOperation` field-210 (`RecordSaveRequest`) payloads with `save_semantics = CREATE (2)`.
+//!
+//! Wire field numbers are verified against `apple-proto/proto/cloudkit.proto` and
+//! `esp32-findmy-integration/host/cloud.py`:
+//! - `RequestOperation.record_save_request = 210`
+//! - `RecordSaveRequest.record = 1` (length-delimited `Record`)
+//! - `RecordSaveRequest.merge = 2` (varint bool; `0` / `false` for fresh CREATE)
+//! - `RecordSaveRequest.save_semantics = 6` (varint int32; `2` = CREATE, `3` = UPDATE)
+//! - `RecordSaveRequest.zone_protection_info_tag = 7` (optional string)
+//! - `RecordSaveRequest.record_protection_info_tag = 8` (optional string; omitted for CREATE)
+
+use p256::{PublicKey as P256PublicKey, SecretKey as P256SecretKey};
+
+use crate::beacon_store::{
+    assert_no_baseline_collision, create_protection, digest_bytes, encode_cloudkit_record,
+    encrypt_master_fields, encrypt_naming_fields, identity_to_seed, make_beacon_identity,
+    BeaconIdentity, BeaconStoreError, RegistrationJournal,
+};
+use crate::seed::SeedRecord;
+
+/// `RequestOperation` field number and `Operation.type` for `recordSave`.
+pub const OPERATION_RECORD_SAVE: i32 = 210;
+
+/// HTTP path appended to `cloudKitDatabaseGatewayUrl` for `recordSave`.
+pub const PATH_RECORD_SAVE: &str = "/api/client/record/save";
+
+/// `RecordSaveRequest.save_semantics` value for CREATE-only writes (`SaveSemantics.CREATE`).
+pub const SAVE_SEMANTICS_CREATE: i32 = 2;
+
+/// CloudKit record types written during registration.
+const RECORD_TYPE_MASTER: &str = "MasterBeaconRecord";
+const RECORD_TYPE_NAMING: &str = "BeaconNamingRecord";
+
+/// Fully prepared, locally encrypted, self-verified registration bundle ready to be framed
+/// and sent as CREATE-only CloudKit `RecordSaveRequest` operations.
+#[derive(Debug, Clone)]
+pub struct PreparedRegistration {
+    pub identity: BeaconIdentity,
+    pub master_record_bytes: Vec<u8>,
+    pub naming_record_bytes: Vec<u8>,
+    pub journal: RegistrationJournal,
+    pub seed: SeedRecord,
+}
+
+/// Generate a fresh [`BeaconIdentity`] and prepare its encrypted `(MasterBeaconRecord,
+/// BeaconNamingRecord)` pair, [`RegistrationJournal`], and [`SeedRecord`].
+///
+/// Each record receives its own fresh PCS `ShareProtection` envelope addressed to
+/// `zone_recipients` (and optionally outer-signed with `signing_key`). Fails if either
+/// generated record ID collides with `baseline_ids`.
+pub fn prepare_registration(
+    name: &str,
+    emoji: &str,
+    paired_at_unix: i64,
+    zone_recipients: &[P256PublicKey],
+    signing_key: Option<&P256SecretKey>,
+    baseline_ids: &[String],
+) -> Result<PreparedRegistration, BeaconStoreError> {
+    let identity = make_beacon_identity(name, emoji, paired_at_unix);
+    prepare_registration_for_identity(identity, zone_recipients, signing_key, baseline_ids)
+}
+
+/// Prepare a registration bundle for an already constructed [`BeaconIdentity`].
+///
+/// Checks `baseline_ids` before performing key generation or encryption so collisions fail fast.
+pub fn prepare_registration_for_identity(
+    identity: BeaconIdentity,
+    zone_recipients: &[P256PublicKey],
+    signing_key: Option<&P256SecretKey>,
+    baseline_ids: &[String],
+) -> Result<PreparedRegistration, BeaconStoreError> {
+    assert_no_baseline_collision(&identity, baseline_ids)?;
+
+    let master_protection = create_protection(zone_recipients, signing_key)?;
+    let naming_protection = create_protection(zone_recipients, signing_key)?;
+
+    let master_fields = encrypt_master_fields(&identity, &master_protection.master_key)?;
+    let naming_fields = encrypt_naming_fields(&identity, &naming_protection.master_key)?;
+
+    let master_record_bytes = encode_cloudkit_record(
+        &identity.record_id,
+        RECORD_TYPE_MASTER,
+        &master_protection.der,
+        &master_fields,
+    );
+    let naming_record_bytes = encode_cloudkit_record(
+        &identity.naming_id,
+        RECORD_TYPE_NAMING,
+        &naming_protection.der,
+        &naming_fields,
+    );
+
+    let journal = RegistrationJournal::new(
+        &identity,
+        digest_bytes(&master_record_bytes),
+        digest_bytes(&naming_record_bytes),
+        baseline_ids.to_vec(),
+    )?;
+    let seed = identity_to_seed(&identity);
+
+    Ok(PreparedRegistration {
+        identity,
+        master_record_bytes,
+        naming_record_bytes,
+        journal,
+        seed,
+    })
+}
+
+/// Encode a single CREATE-only CloudKit `RecordSaveRequest` message body.
+///
+/// Leaves `record_protection_info_tag` (field 8) unset because the record is being created.
+/// Pass the zone's current `protection_info_tag` when sending over HTTP; pass `""` if unavailable
+/// during local framing/testing.
+pub fn encode_single_record_save_request(
+    record_bytes: &[u8],
+    zone_protection_info_tag: &str,
+) -> Vec<u8> {
+    let mut out = Vec::with_capacity(record_bytes.len() + zone_protection_info_tag.len() + 16);
+    pb_len_delim(1, record_bytes, &mut out);
+    pb_varint_field(2, 0, &mut out); // merge = false (CREATE-only)
+    pb_varint_field(6, SAVE_SEMANTICS_CREATE as u64, &mut out);
+    if !zone_protection_info_tag.is_empty() {
+        pb_len_delim(7, zone_protection_info_tag.as_bytes(), &mut out);
+    }
+    out
+}
+
+/// Encode CREATE-only `RequestOperation` field-210 (`record_save_request`) frames for the
+/// `(MasterBeaconRecord, BeaconNamingRecord)` pair in write order (master first, then naming).
+///
+/// Mirrors `esp32-findmy-integration/host/cloud.py`: each record is saved with
+/// `save_semantics = 2` (`CREATE`) and `merge = false`.
+pub fn encode_record_save_request(
+    master_record_bytes: &[u8],
+    naming_record_bytes: &[u8],
+) -> Vec<u8> {
+    let master_save = encode_single_record_save_request(master_record_bytes, "");
+    let naming_save = encode_single_record_save_request(naming_record_bytes, "");
+
+    let mut out = Vec::with_capacity(master_save.len() + naming_save.len() + 16);
+    pb_len_delim(OPERATION_RECORD_SAVE as u64, &master_save, &mut out);
+    pb_len_delim(OPERATION_RECORD_SAVE as u64, &naming_save, &mut out);
+    out
+}
+
+fn encode_pb_varint(mut v: u64, out: &mut Vec<u8>) {
+    loop {
+        let byte = (v & 0x7f) as u8;
+        v >>= 7;
+        if v == 0 {
+            out.push(byte);
+            break;
+        }
+        out.push(byte | 0x80);
+    }
+}
+
+fn pb_len_delim(field_num: u64, payload: &[u8], out: &mut Vec<u8>) {
+    encode_pb_varint((field_num << 3) | 2, out);
+    encode_pb_varint(payload.len() as u64, out);
+    out.extend_from_slice(payload);
+}
+
+fn pb_varint_field(field_num: u64, value: u64, out: &mut Vec<u8>) {
+    encode_pb_varint(field_num << 3, out);
+    encode_pb_varint(value, out);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rand_core::OsRng;
+
+    #[test]
+    fn test_prepare_registration_and_save_request() {
+        let zone_secret = P256SecretKey::random(&mut OsRng);
+        let zone_pub = zone_secret.public_key();
+        let baseline = vec!["EXISTING-1".to_string(), "EXISTING-2".to_string()];
+
+        let mut prepared = prepare_registration(
+            "Kindle",
+            "📖",
+            1_798_201_119,
+            &[zone_pub],
+            Some(&zone_secret),
+            &baseline,
+        )
+        .unwrap();
+
+        // Distinct, non-empty records and matching journal digests/seed.
+        assert!(!prepared.master_record_bytes.is_empty());
+        assert!(!prepared.naming_record_bytes.is_empty());
+        assert_ne!(prepared.master_record_bytes, prepared.naming_record_bytes);
+        assert_ne!(prepared.identity.record_id, prepared.identity.naming_id);
+        assert_eq!(
+            prepared.journal.digests[0],
+            digest_bytes(&prepared.master_record_bytes)
+        );
+        assert_eq!(
+            prepared.journal.digests[1],
+            digest_bytes(&prepared.naming_record_bytes)
+        );
+        assert_eq!(prepared.seed.paired_at_unix, 1_798_201_119);
+        assert_eq!(prepared.seed.master_key_hex.len(), 56);
+        assert_eq!(prepared.seed.skn_hex.len(), 64);
+
+        // RegistrationJournal guards.
+        assert!(!prepared.journal.can_delete("EXISTING-1"));
+        assert!(!prepared.journal.can_delete(&prepared.identity.record_id));
+        prepared
+            .journal
+            .creation_attempted
+            .push(prepared.identity.record_id.clone());
+        assert!(prepared.journal.can_delete(&prepared.identity.record_id));
+        assert!(!prepared.journal.can_delete("EXISTING-1"));
+
+        let mut after = baseline.clone();
+        after.push(prepared.identity.record_id.clone());
+        assert!(prepared.journal.verify_baseline_intact(&after).is_ok());
+        assert!(prepared
+            .journal
+            .verify_baseline_intact(&["EXISTING-1".to_string()])
+            .is_err());
+
+        // Reject baseline collision deterministically.
+        let colliding_id = make_beacon_identity("Kindle", "📖", 1_798_201_119);
+        let colliding_baseline = vec![colliding_id.record_id.clone()];
+        assert!(prepare_registration_for_identity(
+            colliding_id,
+            &[zone_pub],
+            Some(&zone_secret),
+            &colliding_baseline,
+        )
+        .is_err());
+
+        // Encode CREATE-only save request and verify outer field 210 + inner save_semantics = 2.
+        let encoded = encode_record_save_request(
+            &prepared.master_record_bytes,
+            &prepared.naming_record_bytes,
+        );
+        assert!(!encoded.is_empty());
+
+        let mut expected_tag_210 = Vec::new();
+        encode_pb_varint((OPERATION_RECORD_SAVE as u64) << 3 | 2, &mut expected_tag_210);
+        assert!(encoded.starts_with(&expected_tag_210));
+
+        // Verify save_semantics = 2 (tag 0x30, value 0x02) and merge = false (tag 0x10, value 0x00).
+        assert!(encoded.windows(2).any(|w| w == [0x10, 0x00]));
+        assert!(encoded.windows(2).any(|w| w == [0x30, 0x02]));
+    }
+}

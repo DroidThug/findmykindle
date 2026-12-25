@@ -94,7 +94,40 @@
       font-size: 13px;
       outline: none;
     }
-    input:focus { border-color: var(--accent); }
+    select {
+      background: #0b0d11;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px 11px;
+      font-size: 13px;
+      outline: none;
+    }
+    input:focus, select:focus { border-color: var(--accent); }
+
+    .subpanel {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      background: #101319;
+      margin-bottom: 14px;
+    }
+    .subpanel-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 10px;
+      flex-wrap: wrap;
+    }
+    .subpanel-title { font-size: 13px; font-weight: 600; color: var(--text); }
+    .subpanel-note { font-size: 12px; color: var(--muted); margin: 0 0 10px; line-height: 1.45; }
+    .badge.err { background: rgba(248, 113, 113, 0.14); color: var(--err); }
+    .badge.info { background: var(--accent-soft); color: #a8c7ff; }
+    .badge.muted { background: #232834; color: var(--muted); }
+    .inline-row { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 10px; }
+    .inline-row label { flex: 1; min-width: 160px; }
+    button.sm { padding: 7px 11px; font-size: 12px; }
 
     details { margin-top: 12px; }
     summary { font-size: 12px; color: var(--muted); cursor: pointer; user-select: none; margin-bottom: 8px; }
@@ -199,15 +232,53 @@
       </div>
 
       <div id="keys-bs" class="hidden">
-        <h2>Apple Find My (BeaconStore)</h2>
+        <h2>Apple Find My (BeaconStore) <span class="badge muted" id="apple-feature-badge">checking…</span></h2>
         <p class="desc" id="apple-backend-msg">Checking native apple-core backend...</p>
-        <div class="grid2">
-          <label>tracker.private.json<input id="trackerPath" value="esp32-findmy-integration/private/tracker.private.json" /></label>
-          <label>Output seed file<input id="seedOut" value="findmy_seed.txt" /></label>
+
+        <div id="apple-session-panel" class="subpanel hidden">
+          <div class="subpanel-head">
+            <span class="subpanel-title">Apple Session</span>
+            <span class="badge muted" id="apple-session-badge">logged_out</span>
+          </div>
+          <div class="btn-row">
+            <button class="secondary sm" onclick="appleRefreshState()">Refresh State</button>
+            <button class="secondary sm" onclick="appleSaveState()">Save Session</button>
+            <button class="ghost sm" onclick="appleLogout()">Log Out</button>
+          </div>
+          <details id="apple-2fa-details">
+            <summary>Two-factor authentication (2FA)</summary>
+            <div class="inline-row">
+              <button class="secondary sm" onclick="appleLoad2faMethods()">Load 2FA Methods</button>
+              <label>Method
+                <select id="apple-2fa-method">
+                  <option value="">Load methods first…</option>
+                </select>
+              </label>
+              <button class="secondary sm" onclick="appleSend2faCode()">Send Code</button>
+            </div>
+            <div class="inline-row">
+              <label>Verification code
+                <input id="apple-2fa-code" placeholder="123456" autocomplete="one-time-code" />
+              </label>
+              <button class="sm" onclick="appleSubmit2faCode()">Submit Code</button>
+            </div>
+          </details>
         </div>
-        <div class="btn-row">
-          <button onclick="exportSeed()">Export Seed</button>
-          <button class="secondary" onclick="checkAppleBackend()">Check apple-core</button>
+
+        <div class="subpanel">
+          <div class="subpanel-head">
+            <span class="subpanel-title">Export Seed (Fallback)</span>
+            <span class="badge info">Working</span>
+          </div>
+          <p class="subpanel-note">Working fallback until live <code>apple_login</code> + <code>BeaconStore</code> registration are wired. Converts <code>tracker.private.json</code> to <code>findmy_seed.txt</code>.</p>
+          <div class="grid2">
+            <label>tracker.private.json<input id="trackerPath" value="esp32-findmy-integration/private/tracker.private.json" /></label>
+            <label>Output seed file<input id="seedOut" value="findmy_seed.txt" /></label>
+          </div>
+          <div class="btn-row">
+            <button onclick="exportSeed()">Export Seed</button>
+            <button class="secondary" onclick="checkAppleBackend()">Check apple-core</button>
+          </div>
         </div>
       </div>
 
@@ -334,12 +405,140 @@
       }
     }
 
+    let apple2faMethods = [];
+
+    function setAppleSessionBadge(state) {
+      const badge = document.getElementById("apple-session-badge");
+      badge.textContent = state || "unknown";
+      const cls =
+        state === "logged_in" || state === "authenticated"
+          ? "badge"
+          : state === "require_2fa"
+          ? "badge warn"
+          : "badge muted";
+      badge.className = cls;
+      if (state === "require_2fa") {
+        document.getElementById("apple-2fa-details").open = true;
+      }
+    }
+
     async function checkAppleBackend() {
+      const msgEl = document.getElementById("apple-backend-msg");
+      const featBadge = document.getElementById("apple-feature-badge");
+      const panel = document.getElementById("apple-session-panel");
       try {
         const msg = await invoke("apple_backend_status");
-        document.getElementById("apple-backend-msg").textContent = msg;
+        const enabled = typeof msg === "string" && msg.toLowerCase().includes("compiled in");
+        msgEl.textContent = msg;
+        featBadge.textContent = enabled ? "apple-core enabled" : "apple-core disabled";
+        featBadge.className = enabled ? "badge" : "badge warn";
+        panel.classList.toggle("hidden", !enabled);
+        if (enabled) await appleRefreshState(true);
       } catch (e) {
-        document.getElementById("apple-backend-msg").textContent = "Backend check error: " + e;
+        msgEl.textContent = "Backend check error: " + e;
+        featBadge.textContent = "unavailable";
+        featBadge.className = "badge err";
+        panel.classList.add("hidden");
+      }
+    }
+
+    async function appleRefreshState(silent) {
+      try {
+        const state = await invoke("apple_session_state");
+        setAppleSessionBadge(state);
+        if (!silent) showBox("key-status", "Apple session state: " + state, state === "logged_in" ? "ok" : "");
+      } catch (e) {
+        setAppleSessionBadge("unavailable");
+        if (!silent) showBox("key-status", "Session state error: " + e, "err");
+      }
+    }
+
+    async function appleLogout() {
+      try {
+        const res = await invoke("apple_logout");
+        setAppleSessionBadge("logged_out");
+        showBox("key-status", res, "ok");
+      } catch (e) {
+        showBox("key-status", "Logout failed: " + e, "err");
+      }
+    }
+
+    async function appleSaveState() {
+      try {
+        const res = await invoke("apple_save_state");
+        showBox("key-status", "Session saved: " + res, "ok");
+      } catch (e) {
+        showBox("key-status", "Save session failed: " + e, "err");
+      }
+    }
+
+    function selected2faMethod() {
+      const idx = document.getElementById("apple-2fa-method").value;
+      if (idx === "" || !apple2faMethods[Number(idx)]) return null;
+      return apple2faMethods[Number(idx)];
+    }
+
+    async function appleLoad2faMethods() {
+      const sel = document.getElementById("apple-2fa-method");
+      try {
+        const methods = await invoke("apple_2fa_methods");
+        apple2faMethods = Array.isArray(methods) ? methods : [];
+        sel.innerHTML = "";
+        if (apple2faMethods.length === 0) {
+          sel.innerHTML = '<option value="">No 2FA methods returned</option>';
+          showBox("key-status", "No 2FA methods available.");
+          return;
+        }
+        apple2faMethods.forEach((m, i) => {
+          const opt = document.createElement("option");
+          opt.value = String(i);
+          opt.textContent = m.kind === "sms" ? "SMS: " + m.display : m.display;
+          sel.appendChild(opt);
+        });
+        showBox("key-status", "Loaded " + apple2faMethods.length + " 2FA method(s).", "ok");
+      } catch (e) {
+        showBox("key-status", "Load 2FA methods failed: " + e, "err");
+      }
+    }
+
+    async function appleSend2faCode() {
+      const m = selected2faMethod();
+      if (!m) {
+        showBox("key-status", "Select a 2FA method first.", "err");
+        return;
+      }
+      try {
+        const res = await invoke("apple_2fa_request", {
+          kind: m.kind,
+          phoneNumberId: m.phone_number_id ?? null,
+        });
+        showBox("key-status", res, "ok");
+      } catch (e) {
+        showBox("key-status", "Send 2FA code failed: " + e, "err");
+      }
+    }
+
+    async function appleSubmit2faCode() {
+      const m = selected2faMethod();
+      const code = val("apple-2fa-code").trim();
+      if (!m) {
+        showBox("key-status", "Select a 2FA method first.", "err");
+        return;
+      }
+      if (!code) {
+        showBox("key-status", "Enter the verification code.", "err");
+        return;
+      }
+      try {
+        const res = await invoke("apple_2fa_submit", {
+          kind: m.kind,
+          code,
+          phoneNumberId: m.phone_number_id ?? null,
+        });
+        showBox("key-status", "2FA result: " + (res && res.status ? res.status : JSON.stringify(res)), "ok");
+        await appleRefreshState(true);
+      } catch (e) {
+        showBox("key-status", "Submit 2FA code failed: " + e, "err");
       }
     }
 

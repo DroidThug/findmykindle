@@ -1,7 +1,11 @@
 #[cfg(feature = "apple-core")]
 pub mod apple;
 #[cfg(feature = "apple-core")]
+pub mod apple_anisette;
+#[cfg(feature = "apple-core")]
 pub mod beacon_store;
+#[cfg(feature = "apple-core")]
+pub mod cloudkit_save;
 pub mod keygen;
 pub mod seed;
 pub mod ssh;

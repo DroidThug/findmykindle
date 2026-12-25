@@ -602,8 +602,8 @@ pub fn encode_cloudkit_record(
     pb_len_delim(1, protection_info_der, &mut pinfo);
 
     let mut record = Vec::new();
-    pb_len_delim(1, &rec_id, &mut record);
-    pb_len_delim(2, &rtype, &mut record);
+    pb_len_delim(2, &rec_id, &mut record);
+    pb_len_delim(3, &rtype, &mut record);
     for f in fields {
         let mut f_ident = Vec::new();
         pb_len_delim(1, f.name.as_bytes(), &mut f_ident);
@@ -611,14 +611,14 @@ pub fn encode_cloudkit_record(
         let mut f_val = Vec::new();
         pb_varint_field(1, f.value_type as u64, &mut f_val);
         pb_len_delim(2, &f.ciphertext, &mut f_val);
-        pb_varint_field(10, 1, &mut f_val); // is_encrypted = true
+        pb_varint_field(13, 1, &mut f_val); // is_encrypted = true
 
         let mut field = Vec::new();
         pb_len_delim(1, &f_ident, &mut field);
         pb_len_delim(2, &f_val, &mut field);
-        pb_len_delim(5, &field, &mut record);
+        pb_len_delim(7, &field, &mut record);
     }
-    pb_len_delim(10, &pinfo, &mut record);
+    pb_len_delim(13, &pinfo, &mut record);
     record
 }
 
