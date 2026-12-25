@@ -1,10 +1,10 @@
 use clap::{Parser, Subcommand};
+use findmykindle_core::ssh::KindleClient;
 use findmykindle_core::{keygen, seed};
 use std::path::PathBuf;
-use std::process::Command;
 
 #[derive(Parser)]
-#[command(name = "findmykindle-cli", about = "Host CLI for findmykindle")]
+#[command(name = "findmykindle-cli", about = "Cross-platform host CLI for findmykindle")]
 struct Cli {
     #[command(subcommand)]
     command: Commands,
@@ -24,19 +24,27 @@ enum Commands {
         #[arg(long, default_value = "findmy_seed.txt")]
         out: PathBuf,
     },
-    /// Quick recon check on the Kindle over SSH
+    /// Quick recon check on the Kindle over native SSH
     CheckKindle {
-        #[arg(long, default_value = "root@192.168.0.242")]
+        #[arg(long, default_value = "192.168.0.242")]
         host: String,
         #[arg(long, default_value = "2222")]
         port: u16,
+        #[arg(long, default_value = "root")]
+        user: String,
+        #[arg(long, default_value = "")]
+        password: String,
     },
-    /// Deploy haystack_beacon and the KUAL extension to the Kindle
+    /// Deploy haystack_beacon and the KUAL extension to the Kindle over native SSH/SCP
     Deploy {
-        #[arg(long, default_value = "root@192.168.0.242")]
+        #[arg(long, default_value = "192.168.0.242")]
         host: String,
         #[arg(long, default_value = "2222")]
         port: u16,
+        #[arg(long, default_value = "root")]
+        user: String,
+        #[arg(long, default_value = "")]
+        password: String,
         #[arg(long, default_value = "haystack_beacon")]
         binary: PathBuf,
         #[arg(long, default_value = "extensions/kindle_findmy")]
@@ -44,12 +52,13 @@ enum Commands {
     },
 }
 
-fn run_cmd(prog: &str, args: &[&str]) -> i32 {
-    match Command::new(prog).args(args).status() {
-        Ok(s) => s.code().unwrap_or(1),
+fn connect_kindle(host: &str, port: u16, user: &str, password: &str) -> KindleClient {
+    let addr = format!("{host}:{port}");
+    match KindleClient::connect(&addr, user, password) {
+        Ok(c) => c,
         Err(e) => {
-            eprintln!("Failed to execute {prog}: {e}");
-            1
+            eprintln!("SSH connect failed ({addr}): {e}");
+            std::process::exit(1);
         }
     }
 }
@@ -80,28 +89,27 @@ fn main() {
             }
             println!("Wrote {} (paired_at={})", out.display(), rec.paired_at_unix);
         }
-        Commands::CheckKindle { host, port } => {
-            let p = port.to_string();
-            let code = run_cmd(
-                "ssh",
-                &[
-                    "-p", &p, &host,
-                    "ls -la /dev/stpbt && cat /sys/class/power_supply/bd71827_bat/capacity 2>/dev/null; status findmykindle 2>&1 || true",
-                ],
-            );
-            std::process::exit(code);
+        Commands::CheckKindle { host, port, user, password } => {
+            let client = connect_kindle(&host, port, &user, &password);
+            match client.check_kindle() {
+                Ok(out) => print!("{out}"),
+                Err(e) => {
+                    eprintln!("Error: {e}");
+                    std::process::exit(1);
+                }
+            }
         }
-        Commands::Deploy { host, port, binary, kual_dir } => {
-            let p = port.to_string();
-            let bin = binary.to_string_lossy();
-            let kual = kual_dir.to_string_lossy();
-            let dst_bin = format!("{host}:/mnt/us/haystack_beacon");
-            let dst_kual = format!("{host}:/mnt/us/extensions/");
-            if run_cmd("scp", &["-P", &p, &bin, &dst_bin]) != 0 {
+        Commands::Deploy { host, port, user, password, binary, kual_dir } => {
+            let client = connect_kindle(&host, port, &user, &password);
+            if let Err(e) = client.upload_file(&binary, "/mnt/us/haystack_beacon", 0o755) {
+                eprintln!("Binary upload failed: {e}");
                 std::process::exit(1);
             }
-            let code = run_cmd("scp", &["-r", "-P", &p, &kual, &dst_kual]);
-            std::process::exit(code);
+            if let Err(e) = client.upload_dir(&kual_dir, "/mnt/us/extensions/kindle_findmy") {
+                eprintln!("KUAL extension upload failed: {e}");
+                std::process::exit(1);
+            }
+            println!("Deployed haystack_beacon and KUAL extension to {host}:{port}");
         }
     }
 }
