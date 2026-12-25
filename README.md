@@ -60,8 +60,19 @@ make install-upstart KINDLE_HOST=root@192.168.0.242 KINDLE_PORT=2222
 
 ### 2. Provision Keys (Choose One)
 
-**Option A — Official Apple `BeaconStore` registration (no ESP32 required):**
-Registers a new `MasterBeaconRecord` + `BeaconNamingRecord` using host scripts from `VibeCoderLab/esp32-findmy-integration` (MIT) with our `<Mac OS X;...>` patch applied:
+**Default (Recommended) — OpenHaystack / OpenTagViewer / `go-haystack`:**
+No Apple ID login, no `CoreADI`, and works in ~1 second. Generate a standalone P-224 keypair locally:
+
+```sh
+python3 scripts/keygen.py
+scp -P 2222 haystack.key root@192.168.0.242:/mnt/us/haystack.key
+adb push kindle.keys /sdcard/Download/kindle.keys   # import into OpenTagViewer (Android)
+```
+
+*(You can also generate keys with [`hybridgroup/go-haystack`](https://github.com/hybridgroup/go-haystack) and place the 28-byte base64/hex public key in `/mnt/us/haystack.key`.)*
+
+**Optional (Advanced) — Native Apple `BeaconStore` Registration:**
+Registers a new `MasterBeaconRecord` + `BeaconNamingRecord` in your iCloud `BeaconStore` using host scripts from `VibeCoderLab/esp32-findmy-integration` (MIT) with our `<Mac OS X;...>` patch applied—no ESP32 hardware required:
 
 ```sh
 ./scripts/setup_host.sh
@@ -77,9 +88,6 @@ ssh -p 2222 root@192.168.0.242 \
 ```
 
 Run `./esp32-findmy-integration/scripts/logout.sh` when finished to clear local Apple session tokens.
-
-**Option B — Passive OpenHaystack (e.g., OpenTagViewer):**
-Skip registration and place any 28-byte base64 or hex public key in `/mnt/us/haystack.key`.
 
 ### 3. Control via KUAL
 
@@ -128,8 +136,9 @@ findmykindle/
 ├── upstart/findmykindle.conf       # Native Kindle Upstart supervision
 ├── patches/os-findmy-e-macos-x.patch # Fixes Apple GSA HTTP 503 (<Mac OS X;...>)
 ├── scripts/
-│   ├── setup_host.sh               # Host-only registration deps (no ESP32 tools)
-│   ├── export_seed.py              # Exports findmy_seed.txt from tracker.private.json
+│   ├── keygen.py                   # Default: standalone OpenHaystack / OpenTagViewer keygen
+│   ├── setup_host.sh               # Optional: host-only BeaconStore registration deps
+│   ├── export_seed.py              # Optional: exports findmy_seed.txt from tracker.private.json
 │   ├── status.py                   # Decrypted report count, age, battery, accuracy
 │   └── run_beacon.sh               # Standalone SSH runner
 └── tests/test_derive.c             # Host CLI verifier for derive_p224.c
