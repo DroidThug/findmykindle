@@ -17,6 +17,18 @@ RUN_BIN="/tmp/haystack_beacon"
 LOG="/tmp/haystack.log"
 PIDFILE="/tmp/kindle_findmy.pid"
 LOCKDIR="/tmp/kindle_findmy.lock"
+FLAG_FILE="$EXT_DIR/enabled"
+UPSTART_CONF="/etc/upstart/findmykindle.conf"
+
+resolve_seed() {
+    if [ -f "$SEED_FILE" ]; then
+        echo "$SEED_FILE"
+    elif [ -f /var/local/findmy_seed.txt ]; then
+        echo /var/local/findmy_seed.txt
+    else
+        echo /mnt/us/findmy_seed.txt
+    fi
+}
 
 trim_log() {
     if [ -f "$LOG" ]; then
@@ -94,7 +106,7 @@ run_burst_loop() {
             fi
             stop acsbtfd >/dev/null 2>&1 || true
             stop btmanagerd >/dev/null 2>&1 || true
-            "$RUN_BIN" --seed "$SEED_FILE" --interval-ms "$BURST_INTERVAL_MS" --seconds "$BURST_S" >> "$LOG" 2>&1 || true
+            "$RUN_BIN" --seed "$(resolve_seed)" --interval-ms "$BURST_INTERVAL_MS" --seconds "$BURST_S" >> "$LOG" 2>&1 || true
             start btmanagerd >/dev/null 2>&1 || true
             start acsbtfd >/dev/null 2>&1 || true
             restore_pss
@@ -129,13 +141,19 @@ case "${1:-status}" in
         stop_all
         ensure_bin
         : > "$LOG"
-        if command -v setsid >/dev/null 2>&1; then
-            setsid /bin/sh "$EXT_DIR/bin/control.sh" _burst-loop >/dev/null 2>&1 < /dev/null &
+        touch "$FLAG_FILE"
+        if [ -f "$UPSTART_CONF" ]; then
+            start findmykindle >/dev/null 2>&1 || true
+            msg "FindMy: enabled (Upstart ${BURST_S}s/${WAKE_INTERVAL_S}s)"
         else
-            nohup /bin/sh -c "exec '$EXT_DIR/bin/control.sh' _burst-loop" >/dev/null 2>&1 < /dev/null &
+            if command -v setsid >/dev/null 2>&1; then
+                setsid /bin/sh "$EXT_DIR/bin/control.sh" _burst-loop >/dev/null 2>&1 < /dev/null &
+            else
+                nohup /bin/sh -c "exec '$EXT_DIR/bin/control.sh' _burst-loop" >/dev/null 2>&1 < /dev/null &
+            fi
+            echo $! > "$PIDFILE"
+            msg "FindMy: burst started (${BURST_S}s/${WAKE_INTERVAL_S}s)"
         fi
-        echo $! > "$PIDFILE"
-        msg "FindMy: burst started (${BURST_S}s/${WAKE_INTERVAL_S}s)"
         ;;
     _burst-loop)
         ensure_bin
@@ -144,28 +162,34 @@ case "${1:-status}" in
     start-continuous)
         acquire_lock || { msg "FindMy: busy"; exit 1; }
         trap release_lock EXIT
+        rm -f "$FLAG_FILE"
+        [ -f "$UPSTART_CONF" ] && stop findmykindle >/dev/null 2>&1 || true
         stop_all
         ensure_bin
         : > "$LOG"
         stop acsbtfd >/dev/null 2>&1 || true
         stop btmanagerd >/dev/null 2>&1 || true
-        nohup "$RUN_BIN" --seed "$SEED_FILE" --interval-ms "$CONT_INTERVAL_MS" >> "$LOG" 2>&1 < /dev/null &
+        nohup "$RUN_BIN" --seed "$(resolve_seed)" --interval-ms "$CONT_INTERVAL_MS" >> "$LOG" 2>&1 < /dev/null &
         echo $! > "$PIDFILE"
         msg "FindMy: continuous started (${CONT_INTERVAL_MS}ms)"
         ;;
     start-test)
         acquire_lock || { msg "FindMy: busy"; exit 1; }
         trap release_lock EXIT
+        rm -f "$FLAG_FILE"
+        [ -f "$UPSTART_CONF" ] && stop findmykindle >/dev/null 2>&1 || true
         stop_all
         ensure_bin
         : > "$LOG"
-        nohup /tmp/run_beacon.sh --seed "$SEED_FILE" --interval-ms "$TEST_INTERVAL_MS" --seconds "$TEST_SECONDS" >> "$LOG" 2>&1 < /dev/null &
+        nohup /tmp/run_beacon.sh --seed "$(resolve_seed)" --interval-ms "$TEST_INTERVAL_MS" --seconds "$TEST_SECONDS" >> "$LOG" 2>&1 < /dev/null &
         echo $! > "$PIDFILE"
         msg "FindMy: test started (${TEST_INTERVAL_MS}ms/${TEST_SECONDS}s)"
         ;;
     stop)
         acquire_lock || { msg "FindMy: busy"; exit 1; }
         trap release_lock EXIT
+        rm -f "$FLAG_FILE"
+        [ -f "$UPSTART_CONF" ] && stop findmykindle >/dev/null 2>&1 || true
         stop_all
         msg "FindMy: stopped, BT restored"
         ;;
@@ -173,6 +197,8 @@ case "${1:-status}" in
         if pidof haystack_beacon >/dev/null 2>&1; then
             LAST="$(grep -E 'Broadcasting|Rotated' "$LOG" 2>/dev/null | tail -n 1 || echo running)"
             msg "ON: $LAST"
+        elif [ -f "$UPSTART_CONF" ] && status findmykindle 2>/dev/null | grep -q "start/running"; then
+            msg "BURST (Upstart): sleeping"
         elif [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then
             msg "BURST: sleeping between broadcasts"
         else
