@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>findmykindle</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0f1115;
+      --card: #171a21;
+      --border: #262b36;
+      --text: #e6e9ef;
+      --muted: #8b93a7;
+      --accent: #4c8dff;
+      --accent-hover: #6aa0ff;
+      --ok: #34d399;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+    h1 { margin: 0 0 4px; font-size: 22px; }
+    p.sub { margin: 0 0 20px; color: var(--muted); font-size: 13px; }
+    .grid { display: grid; gap: 16px; max-width: 760px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .card h2 { margin: 0 0 12px; font-size: 15px; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; margin-bottom: 10px; }
+    label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); flex: 1; min-width: 140px; }
+    input {
+      background: #0d0f13;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 13px;
+    }
+    button {
+      background: var(--accent);
+      color: #fff;
+      border: 0;
+      border-radius: 8px;
+      padding: 8px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover { background: var(--accent-hover); }
+    button.secondary { background: #262b36; }
+    button.secondary:hover { background: #323947; }
+    pre {
+      margin: 0;
+      padding: 12px;
+      background: #0b0d11;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 12px;
+      white-space: pre-wrap;
+      min-height: 90px;
+      color: var(--ok);
+    }
+  </style>
+</head>
+<body>
+  <div class="grid">
+    <div>
+      <h1>findmykindle</h1>
+      <p class="sub">OpenHaystack / OpenTagViewer keygen, optional BeaconStore seed export, and Kindle SSH deployment.</p>
+    </div>
+
+    <div class="card">
+      <h2>1. Keys</h2>
+      <div class="row">
+        <label>Output directory<input id="keyOut" value="." /></label>
+        <button onclick="genKeys()">Generate OpenHaystack Keypair</button>
+      </div>
+      <div class="row">
+        <label>tracker.private.json (optional BeaconStore)<input id="trackerPath" value="esp32-findmy-integration/private/tracker.private.json" /></label>
+        <label>Seed output<input id="seedOut" value="findmy_seed.txt" /></label>
+        <button class="secondary" onclick="exportSeed()">Export Seed</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>2. Kindle (SSH)</h2>
+      <div class="row">
+        <label>Host<input id="host" value="192.168.0.242" /></label>
+        <label>Port<input id="port" type="number" value="2222" /></label>
+        <label>User<input id="user" value="root" /></label>
+        <label>Password<input id="password" type="password" value="" placeholder="(empty)" /></label>
+      </div>
+      <div class="row">
+        <label>Binary path<input id="binPath" value="haystack_beacon" /></label>
+        <label>KUAL dir<input id="kualDir" value="extensions/kindle_findmy" /></label>
+      </div>
+      <div class="row">
+        <button class="secondary" onclick="checkKindle()">Check Connection</button>
+        <button onclick="deployKindle()">Deploy to Kindle</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Output</h2>
+      <pre id="out">Ready.</pre>
+    </div>
+  </div>
+
+  <script>
+    const out = document.getElementById("out");
+    const invoke = (cmd, args) => window.__TAURI__.core.invoke(cmd, args);
+    const val = (id) => document.getElementById(id).value;
+
+    async function run(fn) {
+      out.textContent = "Working...";
+      try {
+        out.textContent = await fn();
+      } catch (err) {
+        out.textContent = "Error: " + err;
+      }
+    }
+
+    function genKeys() {
+      run(() => invoke("generate_keys", { outDir: val("keyOut") }));
+    }
+    function exportSeed() {
+      run(() => invoke("export_seed", { trackerPath: val("trackerPath"), outPath: val("seedOut") }));
+    }
+    function checkKindle() {
+      run(() => invoke("check_kindle", {
+        host: val("host"),
+        port: Number(val("port")),
+        user: val("user"),
+        password: val("password"),
+      }));
+    }
+    function deployKindle() {
+      run(() => invoke("deploy_kindle", {
+        host: val("host"),
+        port: Number(val("port")),
+        user: val("user"),
+        password: val("password"),
+        binaryPath: val("binPath"),
+        kualDir: val("kualDir"),
+      }));
+    }
+  </script>
+</body>
+</html>
