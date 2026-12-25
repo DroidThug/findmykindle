@@ -8,6 +8,8 @@ pub mod beacon_store;
 pub mod cloudkit_save;
 #[cfg(feature = "apple-core")]
 pub mod coreadi_anisette;
+#[cfg(feature = "apple-core")]
+pub mod coreadi_fetch;
 pub mod keygen;
 pub mod seed;
 pub mod ssh;

@@ -9,6 +9,7 @@ use findmykindle_core::coreadi_anisette::{
     check_local_setup, default_app_data_dir, open_session_with_coreadi, provision_and_save_machine,
     LocalAppleSetupStatus,
 };
+use findmykindle_core::coreadi_fetch::{ensure_coreadi, import_coreadi_from_file, DMG_URL};
 use serde::Serialize;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -76,6 +77,42 @@ fn map_login_result(res: LoginResult) -> LoginResultDto {
 pub fn apple_local_setup_status() -> LocalAppleSetupStatus {
     let dir = default_app_data_dir();
     check_local_setup(&dir)
+}
+
+#[tauri::command]
+pub async fn apple_fetch_coreadi(coreadi_path: Option<String>) -> Result<String, String> {
+    let dir = default_app_data_dir();
+    let target = coreadi_path
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| dir.join("CoreADI.x86_64").display().to_string());
+    let fetched = ensure_coreadi(Path::new(&target), DMG_URL)
+        .await
+        .map_err(|e| e.to_string())?;
+    if fetched {
+        Ok(format!(
+            "Fetched & verified CoreADI.x86_64 (3.5 MB range request) → {target}"
+        ))
+    } else {
+        Ok(format!("CoreADI.x86_64 already verified at {target}"))
+    }
+}
+
+#[tauri::command]
+pub fn apple_import_coreadi(
+    src_path: String,
+    coreadi_path: Option<String>,
+) -> Result<String, String> {
+    let dir = default_app_data_dir();
+    let target = coreadi_path
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| dir.join("CoreADI.x86_64").display().to_string());
+    let size = import_coreadi_from_file(Path::new(&src_path), Path::new(&target))
+        .map_err(|e| e.to_string())?;
+    Ok(format!(
+        "Verified & imported CoreADI.x86_64 ({size} bytes) → {target}"
+    ))
 }
 
 #[tauri::command]

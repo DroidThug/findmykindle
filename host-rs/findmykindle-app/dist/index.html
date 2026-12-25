@@ -247,7 +247,7 @@
           </div>
           <div class="btn-row">
             <button class="sm" onclick="appleLogin()">Sign In</button>
-            <button class="secondary sm" onclick="appleProvisionMachine()">Prepare Machine</button>
+            <button class="secondary sm" onclick="applePrepareAll()">Prepare Apple Find My</button>
             <button class="secondary sm" onclick="appleRegisterBeacon()">Register in Find My</button>
             <button class="secondary sm" onclick="appleRefreshState()">Refresh State</button>
             <button class="secondary sm" onclick="appleSaveState()">Save Session</button>
@@ -506,6 +506,21 @@
         el.textContent = c + " · " + m + " (" + s.data_dir + ")";
       } catch (e) {
         el.textContent = "Local setup status unavailable.";
+      }
+    }
+
+    async function applePrepareAll() {
+      const coreadiPath = val("apple-coreadi").trim() || null;
+      const machinePath = val("apple-machine").trim() || null;
+      showBox("key-status", "Step 1/2: Fetching CoreADI.x86_64 from Apple (3.5 MB range request)...");
+      try {
+        const fetchMsg = await invoke("apple_fetch_coreadi", { coreadiPath });
+        showBox("key-status", fetchMsg + "\nStep 2/2: Provisioning virtual machine with Apple...");
+        const provMsg = await invoke("apple_provision_machine", { coreadiPath, machinePath });
+        showBox("key-status", fetchMsg + "\n" + provMsg, "ok");
+        await appleCheckLocalSetup();
+      } catch (e) {
+        showBox("key-status", "Apple setup failed: " + e, "err");
       }
     }
 

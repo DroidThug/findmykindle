@@ -5,7 +5,7 @@ edition = "2021"
 
 [features]
 default = []
-apple-core = ["dep:apple-core", "dep:aes-gcm", "dep:aes-kw", "dep:flate2", "dep:hmac", "dep:p256"]
+apple-core = ["dep:apple-core", "dep:aes-gcm", "dep:aes-kw", "dep:flate2", "dep:hmac", "dep:p256", "dep:reqwest"]
 
 [dependencies]
 base64 = "0.22"
@@ -22,4 +22,5 @@ aes-kw = { version = "0.2", optional = true }
 flate2 = { version = "1.0", optional = true }
 hmac = { version = "0.12", optional = true }
 p256 = { version = "0.13", features = ["ecdh", "ecdsa"], optional = true }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"], optional = true }
 apple-core = { path = "../../../esp32-findmy-integration/.deps/os-findmy-e/native/apple-core", optional = true }
