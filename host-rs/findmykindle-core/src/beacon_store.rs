@@ -553,6 +553,61 @@ pub fn encrypt_naming_fields(
     Ok(out)
 }
 
+/// Compute a SHA-256 hex digest over serialized record bytes for journal verification.
+pub fn digest_bytes(data: &[u8]) -> String {
+    hex::encode(Sha256::digest(data))
+}
+
+/// Safe registration journal mirroring `esp32-findmy-integration/host/cloud.py`.
+///
+/// Tracks strictly our own newly created `(MasterBeaconRecord, BeaconNamingRecord)` pair
+/// alongside `baseline_ids` so pre-existing iCloud items can never be overwritten or deleted.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct RegistrationJournal {
+    pub ids: [String; 2],
+    pub digests: [String; 2],
+    pub baseline_ids: Vec<String>,
+    pub creation_attempted: Vec<String>,
+    pub status: String,
+}
+
+impl RegistrationJournal {
+    pub fn new(
+        id: &BeaconIdentity,
+        master_digest: String,
+        naming_digest: String,
+        baseline_ids: Vec<String>,
+    ) -> Result<Self, BeaconStoreError> {
+        assert_no_baseline_collision(id, &baseline_ids)?;
+        Ok(Self {
+            ids: [id.record_id.clone(), id.naming_id.clone()],
+            digests: [master_digest, naming_digest],
+            baseline_ids,
+            creation_attempted: Vec::new(),
+            status: "prepared".into(),
+        })
+    }
+
+    /// Guard before deleting a record: only our own `creation_attempted` IDs are ever eligible.
+    pub fn can_delete(&self, record_id: &str) -> bool {
+        !self.baseline_ids.iter().any(|b| b == record_id)
+            && self.ids.iter().any(|i| i == record_id)
+            && self.creation_attempted.iter().any(|c| c == record_id)
+    }
+
+    /// Verify that every pre-existing record ID is still present after a CREATE.
+    pub fn verify_baseline_intact(&self, current_ids: &[String]) -> Result<(), BeaconStoreError> {
+        for base in &self.baseline_ids {
+            if !current_ids.iter().any(|c| c == base) {
+                return Err(BeaconStoreError::ZoneKey(format!(
+                    "baseline record {base} disappeared during registration"
+                )));
+            }
+        }
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -657,5 +712,29 @@ mod tests {
             let pt = decrypt_field(&f.ciphertext, &unwrapped, &ctx, true).unwrap();
             assert!(!pt.is_empty());
         }
+    }
+
+    #[test]
+    fn test_registration_journal_guards() {
+        let id = make_beacon_identity("Kindle", "📖", 1_798_201_119);
+        let base = vec!["EXISTING-1".to_string(), "EXISTING-2".to_string()];
+        let mut j = RegistrationJournal::new(
+            &id,
+            digest_bytes(b"master"),
+            digest_bytes(b"naming"),
+            base.clone(),
+        )
+        .unwrap();
+
+        assert!(!j.can_delete("EXISTING-1"));
+        assert!(!j.can_delete(&id.record_id));
+        j.creation_attempted.push(id.record_id.clone());
+        assert!(j.can_delete(&id.record_id));
+        assert!(!j.can_delete("EXISTING-1"));
+
+        let mut after = base.clone();
+        after.push(id.record_id.clone());
+        assert!(j.verify_baseline_intact(&after).is_ok());
+        assert!(j.verify_baseline_intact(&["EXISTING-1".into()]).is_err());
     }
 }
