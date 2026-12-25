@@ -5,6 +5,10 @@ name = "findmykindle-app"
 version = "0.1.0"
 edition = "2021"
 
+[features]
+default = []
+apple-core = ["findmykindle-core/apple-core"]
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 

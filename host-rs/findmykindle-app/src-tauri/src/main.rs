@@ -29,6 +29,53 @@ fn check_kindle(host: String, port: u16, user: String, password: String) -> Resu
 }
 
 #[tauri::command]
+fn apple_backend_status() -> Result<String, String> {
+    #[cfg(feature = "apple-core")]
+    {
+        Ok("Native apple-core backend compiled in (OS token: Mac OS X).".into())
+    }
+    #[cfg(not(feature = "apple-core"))]
+    {
+        Ok("Built without --features apple-core. Use Export Seed below (or rebuild with --features apple-core).".into())
+    }
+}
+
+#[tauri::command]
+fn deploy_seed(
+    host: String,
+    port: u16,
+    user: String,
+    password: String,
+    seed_path: String,
+) -> Result<String, String> {
+    let addr = format!("{host}:{port}");
+    let client = KindleClient::connect(&addr, &user, &password).map_err(|e| e.to_string())?;
+    client
+        .upload_file(Path::new(&seed_path), "/tmp/findmy_seed.txt", 0o600)
+        .map_err(|e| e.to_string())?;
+    client
+        .exec("mv /tmp/findmy_seed.txt /var/local/findmy_seed.txt && chmod 600 /var/local/findmy_seed.txt")
+        .map_err(|e| e.to_string())?;
+    Ok(format!("Uploaded seed to {addr}:/var/local/findmy_seed.txt (0600)"))
+}
+
+#[tauri::command]
+fn deploy_key(
+    host: String,
+    port: u16,
+    user: String,
+    password: String,
+    key_path: String,
+) -> Result<String, String> {
+    let addr = format!("{host}:{port}");
+    let client = KindleClient::connect(&addr, &user, &password).map_err(|e| e.to_string())?;
+    client
+        .upload_file(Path::new(&key_path), "/mnt/us/haystack.key", 0o644)
+        .map_err(|e| e.to_string())?;
+    Ok(format!("Uploaded key to {addr}:/mnt/us/haystack.key"))
+}
+
+#[tauri::command]
 fn deploy_kindle(
     host: String,
     port: u16,
@@ -51,9 +98,12 @@ fn deploy_kindle(
 fn main() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
+            apple_backend_status,
             generate_keys,
             export_seed,
             check_kindle,
+            deploy_seed,
+            deploy_key,
             deploy_kindle
         ])
         .run(tauri::generate_context!())

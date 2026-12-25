@@ -199,13 +199,16 @@
       </div>
 
       <div id="keys-bs" class="hidden">
-        <h2>Export your BeaconStore seed</h2>
-        <p class="desc">Native Rust Apple login/registration via <code>apple-core</code> is coming next. For now, export <code>findmy_seed.txt</code> from an existing <code>tracker.private.json</code> created by <code>scripts/setup_host.sh</code>.</p>
+        <h2>Apple Find My (BeaconStore)</h2>
+        <p class="desc" id="apple-backend-msg">Checking native apple-core backend...</p>
         <div class="grid2">
           <label>tracker.private.json<input id="trackerPath" value="esp32-findmy-integration/private/tracker.private.json" /></label>
           <label>Output seed file<input id="seedOut" value="findmy_seed.txt" /></label>
         </div>
-        <button onclick="exportSeed()">Export Seed</button>
+        <div class="btn-row">
+          <button onclick="exportSeed()">Export Seed</button>
+          <button class="secondary" onclick="checkAppleBackend()">Check apple-core</button>
+        </div>
       </div>
 
       <div id="key-status" class="status-box hidden"></div>
@@ -234,7 +237,8 @@
       </details>
       <div class="btn-row">
         <button class="secondary" onclick="checkKindle()">Test Connection</button>
-        <button onclick="deployKindle()">Deploy to Kindle</button>
+        <button class="secondary" onclick="uploadCredential()">Upload Key / Seed</button>
+        <button onclick="deployKindle()">Deploy Extension</button>
       </div>
       <div id="kindle-status" class="status-box hidden"></div>
       <div class="actions">
@@ -286,6 +290,7 @@
         m === "oh"
           ? "4. Import <code>kindle.keys</code> into <b>OpenTagViewer</b> (Android) or <b>go-haystack</b>."
           : "4. Check Apple's <b>Find My</b> app under <b>Items</b> (first location can take ~15–30 min).";
+      if (m === "bs") checkAppleBackend();
     }
 
     function showBox(id, text, kind) {
@@ -326,6 +331,48 @@
         showBox("kindle-status", "Connected!\n" + res.trim(), "ok");
       } catch (e) {
         showBox("kindle-status", "Connection failed: " + e, "err");
+      }
+    }
+
+    async function checkAppleBackend() {
+      try {
+        const msg = await invoke("apple_backend_status");
+        document.getElementById("apple-backend-msg").textContent = msg;
+      } catch (e) {
+        document.getElementById("apple-backend-msg").textContent = "Backend check error: " + e;
+      }
+    }
+
+    async function uploadCredential() {
+      if (mode === "bs") {
+        showBox("kindle-status", "Uploading findmy_seed.txt to /var/local/ (0600)...");
+        try {
+          const res = await invoke("deploy_seed", {
+            host: val("host"),
+            port: Number(val("port")),
+            user: val("user"),
+            password: val("password"),
+            seedPath: val("seedOut"),
+          });
+          showBox("kindle-status", res, "ok");
+        } catch (e) {
+          showBox("kindle-status", "Seed upload failed: " + e, "err");
+        }
+      } else {
+        showBox("kindle-status", "Uploading haystack.key to /mnt/us/...");
+        try {
+          const keyPath = val("keyOut").replace(/\/$/, "") + "/haystack.key";
+          const res = await invoke("deploy_key", {
+            host: val("host"),
+            port: Number(val("port")),
+            user: val("user"),
+            password: val("password"),
+            keyPath,
+          });
+          showBox("kindle-status", res, "ok");
+        } catch (e) {
+          showBox("kindle-status", "Key upload failed: " + e, "err");
+        }
       }
     }
 
