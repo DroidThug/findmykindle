@@ -139,3 +139,25 @@ index a8ab14a..58df428 100644
      os_version="13.1",
      os_build="22C65",
      cfnetwork="1404.0.5",
+diff --git a/native/apple-core/src/login/device.rs b/native/apple-core/src/login/device.rs
+index dca1827..c50ef84 100644
+--- a/native/apple-core/src/login/device.rs
++++ b/native/apple-core/src/login/device.rs
+@@ -36,7 +36,7 @@ impl DeviceIdentity {
+     pub fn mac_13_1() -> DeviceIdentity {
+         DeviceIdentity {
+             model: "MacBookPro13,2".into(),
+-            os_name: "macOS".into(),
++            os_name: "Mac OS X".into(),
+             os_version: "13.1".into(),
+             os_build: "22C65".into(),
+             cfnetwork: "1404.0.5".into(),
+@@ -95,7 +95,7 @@ fn angle_groups(s: &str) -> Vec<String> {
+ fn releases() -> BTreeMap<(String, String, String), (String, String)> {
+     let mut m = BTreeMap::new();
+     m.insert(
+-        ("macOS".into(), "13.1".into(), "22C65".into()),
++        ("Mac OS X".into(), "13.1".into(), "22C65".into()),
+         ("1404.0.5".into(), "22.2.0".into()),
+     );
+     m.insert(

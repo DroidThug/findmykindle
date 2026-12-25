@@ -248,6 +248,7 @@
           </div>
           <div class="btn-row">
             <button class="sm" onclick="appleLogin()">Sign In</button>
+            <button class="secondary sm" onclick="appleRegisterBeacon()">Register in Find My</button>
             <button class="secondary sm" onclick="appleRefreshState()">Refresh State</button>
             <button class="secondary sm" onclick="appleSaveState()">Save Session</button>
             <button class="ghost sm" onclick="appleLogout()">Log Out</button>
@@ -525,6 +526,19 @@
       } catch (e) {
         document.getElementById("apple-password").value = "";
         showBox("key-status", "Sign in failed: " + e, "err");
+      }
+    }
+
+    async function appleRegisterBeacon() {
+      showBox("key-status", "Checking BeaconStore baseline (read-only preflight)...");
+      try {
+        const res = await invoke("apple_beacon_register", {
+          name: "Kindle",
+          emoji: "📖",
+        });
+        showBox("key-status", res, "ok");
+      } catch (e) {
+        showBox("key-status", "BeaconStore preflight failed: " + e, "err");
       }
     }
 

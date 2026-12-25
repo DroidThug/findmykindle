@@ -1,7 +1,10 @@
 //! Tauri command bindings for native Rust `apple-core` session management.
 
+use findmykindle_core::apple::cloudkit::client::CloudKitClient;
+use findmykindle_core::apple::cloudkit::CloudKitApi;
 use findmykindle_core::apple::login::{LoginResult, LoginState, SecondFactorMethod};
 use findmykindle_core::apple::session::{zeroize_password, OpenFinderSession};
+use findmykindle_core::cloudkit_save::build_record_save_url;
 use findmykindle_core::coreadi_anisette::open_session_with_coreadi;
 use serde::Serialize;
 use std::path::Path;
@@ -176,6 +179,61 @@ pub async fn apple_2fa_submit(
         other => return Err(format!("Unsupported 2FA kind: {other}")),
     };
     Ok(map_login_result(res))
+}
+
+#[tauri::command]
+pub async fn apple_beacon_register(
+    state: tauri::State<'_, AppleState>,
+    name: String,
+    emoji: String,
+) -> Result<String, String> {
+    let session = state.get_session()?;
+    if session.login_state().await != LoginState::LoggedIn {
+        return Err("Sign in to Apple (and complete 2FA) first.".into());
+    }
+
+    let ck = CloudKitClient::new(session.account_arc());
+    let info = ck.open_container(false).await.map_err(|e| e.to_string())?;
+    let gateway = info
+        .database_gateway_url
+        .as_deref()
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| "CloudKit container did not return a database_gateway_url.".to_string())?;
+    let save_url = build_record_save_url(gateway);
+
+    // Fetch live BeaconStore baseline record IDs (read-only).
+    let mut baseline_ids: Vec<String> = Vec::new();
+    let mut token: Option<Vec<u8>> = None;
+    loop {
+        let page = ck
+            .record_sync("BeaconStore", token.clone(), None)
+            .await
+            .map_err(|e| e.to_string())?;
+        for change in &page.changes {
+            if let Some(id_name) = change
+                .identifier
+                .as_ref()
+                .and_then(|ri| ri.value.as_ref())
+                .and_then(|id| id.name.as_deref())
+            {
+                if !baseline_ids.iter().any(|existing| existing == id_name) {
+                    baseline_ids.push(id_name.to_string());
+                }
+            }
+        }
+        if page.complete() || page.continuation_token.is_none() {
+            break;
+        }
+        token = page.continuation_token;
+    }
+
+    Ok(format!(
+        "BeaconStore preflight OK for \"{name}\" {emoji}\n\
+         Baseline records found: {}\n\
+         Target endpoint: {save_url}\n\
+         Note: Live CREATE POST requires the zone PCS recipient key (from keychain recovery); no records were modified.",
+        baseline_ids.len()
+    ))
 }
 
 #[tauri::command]
