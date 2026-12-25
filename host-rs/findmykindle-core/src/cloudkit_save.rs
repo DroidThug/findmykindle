@@ -187,6 +187,70 @@ pub fn encode_delimited_gzip(request_op_bytes: &[u8]) -> Result<Vec<u8>, std::io
     enc.finish()
 }
 
+/// Build the full CloudKit `recordSave` endpoint URL from the container's `database_gateway_url`.
+pub fn build_record_save_url(database_gateway_url: &str) -> String {
+    format!("{}{}", database_gateway_url.trim_end_matches('/'), PATH_RECORD_SAVE)
+}
+
+/// Build the HTTP header set matching `CloudKitClient::post_operation` for a gzipped
+/// `POST /api/client/record/save` request.
+pub fn build_record_save_headers(
+    user_id: &str,
+    cloudkit_token: &str,
+    cloudkit_client_info: &str,
+    anisette_headers: &std::collections::BTreeMap<String, String>,
+) -> Vec<(String, String)> {
+    let mut headers = vec![
+        ("content-encoding".into(), "gzip".into()),
+        (
+            "content-type".into(),
+            crate::apple::cloudkit::constants::PROTOBUF_CONTENT_TYPE.into(),
+        ),
+        ("x-cloudkit-userid".into(), user_id.into()),
+        ("x-cloudkit-authtoken".into(), cloudkit_token.into()),
+        (
+            "x-cloudkit-containerid".into(),
+            crate::apple::cloudkit::constants::SEARCHPARTY_CONTAINER.into(),
+        ),
+        (
+            "x-cloudkit-bundleid".into(),
+            crate::apple::cloudkit::constants::SEARCHPARTY_BUNDLE.into(),
+        ),
+        ("x-cloudkit-databasescope".into(), "PRIVATE".into()),
+        ("x-cloudkit-environment".into(), "PRODUCTION".into()),
+        ("x-mme-client-info".into(), cloudkit_client_info.into()),
+        ("user-agent".into(), "CloudKit/1970 (19H384)".into()),
+        ("accept".into(), "application/x-protobuf".into()),
+        ("accept-encoding".into(), "gzip".into()),
+        ("cache-control".into(), "no-transform".into()),
+    ];
+    for (k, v) in anisette_headers {
+        headers.push((k.clone(), v.clone()));
+    }
+    headers
+}
+
+/// Verify after `record_sync` readback that:
+/// 1. Every pre-existing baseline record ID is still intact, and
+/// 2. Both newly created IDs (`MasterBeaconRecord` + `BeaconNamingRecord`) are present.
+///
+/// Marks `journal.status = "created_verified"` when both checks pass.
+pub fn verify_registration_readback(
+    journal: &mut RegistrationJournal,
+    current_ids: &[String],
+) -> Result<(), BeaconStoreError> {
+    journal.verify_baseline_intact(current_ids)?;
+    for id in &journal.ids {
+        if !current_ids.iter().any(|c| c == id) {
+            return Err(BeaconStoreError::ZoneKey(format!(
+                "newly created record {id} missing from BeaconStore readback"
+            )));
+        }
+    }
+    journal.status = "created_verified".into();
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -275,6 +339,23 @@ mod tests {
         encode_pb_varint(encoded.len() as u64, &mut prefix);
         assert_eq!(out[..prefix.len()], prefix[..]);
         assert_eq!(&out[prefix.len()..], encoded.as_slice());
+
+        // Verify URL/header construction and readback verification.
+        assert_eq!(
+            build_record_save_url("https://p123-ckdatabasews.icloud.com/"),
+            "https://p123-ckdatabasews.icloud.com/api/client/record/save"
+        );
+        let mut ani = std::collections::BTreeMap::new();
+        ani.insert("X-Apple-I-MD".into(), "test-md".into());
+        let hdrs = build_record_save_headers("user-1", "ck-tok", "client-info", &ani);
+        assert!(hdrs.iter().any(|(k, v)| k == "content-encoding" && v == "gzip"));
+        assert!(hdrs.iter().any(|(k, v)| k == "x-cloudkit-userid" && v == "user-1"));
+        assert!(hdrs.iter().any(|(k, v)| k == "X-Apple-I-MD" && v == "test-md"));
+
+        assert!(verify_registration_readback(&mut prepared.journal, &after).is_err());
+        after.push(prepared.identity.naming_id.clone());
+        assert!(verify_registration_readback(&mut prepared.journal, &after).is_ok());
+        assert_eq!(prepared.journal.status, "created_verified");
 
         // Verify save_semantics = 2 (tag 0x30, value 0x02) and merge = false (tag 0x10, value 0x00).
         assert!(encoded.windows(2).any(|w| w == [0x10, 0x00]));
