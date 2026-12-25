@@ -1,8 +1,10 @@
 //! Tauri command bindings for native Rust `apple-core` session management.
 
 use findmykindle_core::apple::login::{LoginResult, LoginState, SecondFactorMethod};
-use findmykindle_core::apple::session::OpenFinderSession;
+use findmykindle_core::apple::session::{zeroize_password, OpenFinderSession};
+use findmykindle_core::coreadi_anisette::open_session_with_coreadi;
 use serde::Serialize;
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 #[derive(Default)]
@@ -61,6 +63,39 @@ fn map_login_result(res: LoginResult) -> LoginResultDto {
             status: "2fa_required".into(),
             methods: methods.into_iter().map(map_method).collect(),
         },
+    }
+}
+
+#[tauri::command]
+pub async fn apple_login(
+    state: tauri::State<'_, AppleState>,
+    coreadi_path: String,
+    machine_path: String,
+    username: String,
+    password: String,
+    timezone: Option<String>,
+    locale: Option<String>,
+) -> Result<LoginResultDto, String> {
+    let (session, _anisette) = open_session_with_coreadi(
+        Path::new(&coreadi_path),
+        Path::new(&machine_path),
+        None,
+        timezone.as_deref().filter(|s| !s.is_empty()),
+        locale.as_deref().filter(|s| !s.is_empty()),
+    )
+    .map_err(|e| e.to_string())?;
+
+    {
+        let mut guard = state.session.lock().map_err(|_| "lock poisoned")?;
+        *guard = Some(session.clone());
+    }
+
+    let mut pw = password.into_bytes();
+    let res = session.login(&username, &mut pw, true).await;
+    zeroize_password(&mut pw);
+    match res {
+        Ok(login_res) => Ok(map_login_result(login_res)),
+        Err(e) => Err(e.to_string()),
     }
 }
 

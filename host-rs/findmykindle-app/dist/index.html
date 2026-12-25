@@ -240,7 +240,14 @@
             <span class="subpanel-title">Apple Session</span>
             <span class="badge muted" id="apple-session-badge">logged_out</span>
           </div>
+          <div class="grid2">
+            <label>CoreADI binary path<input id="apple-coreadi" placeholder=".../CoreADI" /></label>
+            <label>.machine.json path<input id="apple-machine" placeholder=".../.machine.json" /></label>
+            <label>Apple ID email<input id="apple-email" type="email" autocomplete="username" /></label>
+            <label>Password<input id="apple-password" type="password" autocomplete="current-password" /></label>
+          </div>
           <div class="btn-row">
+            <button class="sm" onclick="appleLogin()">Sign In</button>
             <button class="secondary sm" onclick="appleRefreshState()">Refresh State</button>
             <button class="secondary sm" onclick="appleSaveState()">Save Session</button>
             <button class="ghost sm" onclick="appleLogout()">Log Out</button>
@@ -476,6 +483,49 @@
       const idx = document.getElementById("apple-2fa-method").value;
       if (idx === "" || !apple2faMethods[Number(idx)]) return null;
       return apple2faMethods[Number(idx)];
+    }
+
+    async function appleLogin() {
+      const coreadiPath = val("apple-coreadi").trim();
+      const machinePath = val("apple-machine").trim();
+      const username = val("apple-email").trim();
+      const password = val("apple-password");
+      if (!coreadiPath || !machinePath || !username || !password) {
+        showBox("key-status", "Fill in CoreADI path, .machine.json path, Apple ID, and password.", "err");
+        return;
+      }
+      showBox("key-status", "Signing in via native CoreADI + apple-core...");
+      try {
+        const res = await invoke("apple_login", {
+          coreadiPath,
+          machinePath,
+          username,
+          password,
+          timezone: null,
+          locale: null,
+        });
+        document.getElementById("apple-password").value = "";
+        if (res && res.status === "2fa_required") {
+          const methods = Array.isArray(res.methods) ? res.methods : [];
+          apple2faMethods = methods;
+          const sel = document.getElementById("apple-2fa-method");
+          sel.innerHTML = "";
+          methods.forEach((m, i) => {
+            const opt = document.createElement("option");
+            opt.value = String(i);
+            opt.textContent = m.kind === "sms" ? "SMS: " + m.display : m.display;
+            sel.appendChild(opt);
+          });
+          document.getElementById("apple-2fa-details").open = true;
+          showBox("key-status", "2FA required — choose a method and submit the verification code.", "ok");
+        } else {
+          showBox("key-status", "Signed in! (" + (res && res.status ? res.status : "ok") + ")", "ok");
+        }
+        await appleRefreshState(true);
+      } catch (e) {
+        document.getElementById("apple-password").value = "";
+        showBox("key-status", "Sign in failed: " + e, "err");
+      }
     }
 
     async function appleLoad2faMethods() {
