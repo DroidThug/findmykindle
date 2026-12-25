@@ -19,6 +19,36 @@ PIDFILE="/tmp/kindle_findmy.pid"
 LOCKDIR="/tmp/kindle_findmy.lock"
 FLAG_FILE="$EXT_DIR/enabled"
 UPSTART_CONF="/etc/upstart/findmykindle.conf"
+HOME_STATE_FILE="/tmp/kindle_findmy_home"
+HOME_SSID="${HOME_SSID:-}"
+HOME_WAKE_INTERVAL_S="${HOME_WAKE_INTERVAL_S:-1800}"
+AWAY_WAKE_INTERVAL_S="${AWAY_WAKE_INTERVAL_S:-600}"
+
+effective_wake_interval() {
+    if [ -n "$HOME_SSID" ]; then
+        if [ -f "$HOME_STATE_FILE" ] && [ "$(cat "$HOME_STATE_FILE" 2>/dev/null)" = "1" ]; then
+            echo "$HOME_WAKE_INTERVAL_S"
+            return
+        fi
+        echo "$AWAY_WAKE_INTERVAL_S"
+        return
+    fi
+    echo "$WAKE_INTERVAL_S"
+}
+
+update_home_state() {
+    [ -z "$HOME_SSID" ] && return
+    if command -v iwgetid >/dev/null 2>&1; then
+        SSID="$(iwgetid -r 2>/dev/null || true)"
+        if [ -n "$SSID" ]; then
+            if [ "$SSID" = "$HOME_SSID" ]; then
+                echo 1 > "$HOME_STATE_FILE"
+            else
+                echo 0 > "$HOME_STATE_FILE"
+            fi
+        fi
+    fi
+}
 
 resolve_seed() {
     if [ -f "$SEED_FILE" ]; then
@@ -92,6 +122,8 @@ run_burst_loop() {
     while true; do
         trim_log
         PWR_STATE="$(lipc-get-prop com.lab126.powerd state 2>/dev/null || true)"
+        [ "$PWR_STATE" = "active" ] && update_home_state
+        CUR_WAKE="$(effective_wake_interval)"
         CONN="$(lipc-get-prop com.lab126.btfd BTconnectedDevName 2>/dev/null || true)"
         if [ "$PWR_STATE" = "active" ] && [ -n "$CONN" ]; then
             echo "Skipping burst: active with BT device connected ($CONN)" >> "$LOG"
@@ -112,7 +144,7 @@ run_burst_loop() {
             restore_pss
         fi
 
-        SLEEP_S=$((WAKE_INTERVAL_S - BURST_S))
+        SLEEP_S=$((CUR_WAKE - BURST_S))
         [ "$SLEEP_S" -lt 30 ] && SLEEP_S=30
         NOW="$(date -u +%s)"
         TARGET=$((NOW + SLEEP_S))
@@ -124,7 +156,7 @@ run_burst_loop() {
             echo "$TARGET" > /sys/class/rtc/rtc0/wakealarm 2>/dev/null || true
         fi
         echo "Burst done at $NOW; sleeping until $TARGET (alarm=$(cat /sys/class/rtc/rtc0/wakealarm 2>/dev/null || echo none))" >> "$LOG"
-        MAX_WAIT=$((WAKE_INTERVAL_S * 2))
+        MAX_WAIT=$((CUR_WAKE * 2))
         while :; do
             CUR="$(date -u +%s)"
             [ "$CUR" -ge "$TARGET" ] && break
@@ -192,6 +224,25 @@ case "${1:-status}" in
         [ -f "$UPSTART_CONF" ] && stop findmykindle >/dev/null 2>&1 || true
         stop_all
         msg "FindMy: stopped, BT restored"
+        ;;
+    set-preset)
+        NEW_BURST="${2:-}"
+        NEW_WAKE="${3:-}"
+        if [ -z "$NEW_BURST" ] || [ -z "$NEW_WAKE" ]; then
+            msg "FindMy: invalid preset"
+            exit 2
+        fi
+        CONF="$EXT_DIR/settings.conf"
+        if [ -f "$CONF" ]; then
+            sed -i "s/^BURST_S=.*/BURST_S=$NEW_BURST/" "$CONF"
+            sed -i "s/^WAKE_INTERVAL_S=.*/WAKE_INTERVAL_S=$NEW_WAKE/" "$CONF"
+        fi
+        if [ -f "$FLAG_FILE" ] && [ -f "$UPSTART_CONF" ]; then
+            stop findmykindle >/dev/null 2>&1 || true
+            sleep 1
+            start findmykindle >/dev/null 2>&1 || true
+        fi
+        msg "FindMy: preset ${NEW_BURST}s / ${NEW_WAKE}s"
         ;;
     status)
         if pidof haystack_beacon >/dev/null 2>&1; then

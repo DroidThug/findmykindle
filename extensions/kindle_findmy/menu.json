@@ -5,36 +5,63 @@
             "priority": 1,
             "items": [
                 {
-                    "name": "Start (Burst: 60s / 15m)",
+                    "name": "Enable (Burst mode)",
                     "priority": 1,
                     "exitmenu": false,
                     "action": "/bin/sh",
                     "params": "/mnt/us/extensions/kindle_findmy/bin/control.sh start-burst"
                 },
                 {
-                    "name": "Start (Continuous: 1s)",
+                    "name": "Burst Preset",
                     "priority": 2,
+                    "items": [
+                        {
+                            "name": "30s / 5m (Fast)",
+                            "priority": 1,
+                            "exitmenu": false,
+                            "action": "/bin/sh",
+                            "params": "/mnt/us/extensions/kindle_findmy/bin/control.sh set-preset 30 300"
+                        },
+                        {
+                            "name": "60s / 15m (Balanced)",
+                            "priority": 2,
+                            "exitmenu": false,
+                            "action": "/bin/sh",
+                            "params": "/mnt/us/extensions/kindle_findmy/bin/control.sh set-preset 60 900"
+                        },
+                        {
+                            "name": "60s / 30m (Battery Saver)",
+                            "priority": 3,
+                            "exitmenu": false,
+                            "action": "/bin/sh",
+                            "params": "/mnt/us/extensions/kindle_findmy/bin/control.sh set-preset 60 1800"
+                        }
+                    ]
+                },
+                {
+                    "name": "Start (Continuous: 1s)",
+                    "priority": 3,
                     "exitmenu": false,
                     "action": "/bin/sh",
                     "params": "/mnt/us/extensions/kindle_findmy/bin/control.sh start-continuous"
                 },
                 {
                     "name": "Start (Test: 100ms, 30m)",
-                    "priority": 3,
+                    "priority": 4,
                     "exitmenu": false,
                     "action": "/bin/sh",
                     "params": "/mnt/us/extensions/kindle_findmy/bin/control.sh start-test"
                 },
                 {
                     "name": "Stop & Restore BT",
-                    "priority": 4,
+                    "priority": 5,
                     "exitmenu": false,
                     "action": "/bin/sh",
                     "params": "/mnt/us/extensions/kindle_findmy/bin/control.sh stop"
                 },
                 {
                     "name": "Status",
-                    "priority": 5,
+                    "priority": 6,
                     "exitmenu": false,
                     "action": "/bin/sh",
                     "params": "/mnt/us/extensions/kindle_findmy/bin/control.sh status"
