@@ -3,14 +3,27 @@
 //! Ported from `VibeCoderLab/esp32-findmy-integration/host/{fresh_protection,zone_signing}.py`
 //! on top of `os-findmy-e`'s `apple-core` crate.
 
+use aes_gcm::aead::generic_array::typenum::U12;
+use aes_gcm::aead::{AeadInPlace, KeyInit};
+use aes_gcm::{AesGcm, Nonce};
 use aes_kw::KekAes128;
 use apple_core::cloudkit::der::{self, TAG_SEQUENCE};
+use apple_core::cloudkit::pcs::{
+    self, FieldContext, ObjectSignature, PcsSignature, ShareProtection, SignatureData,
+    ENCRYPTION_VERSION, GCM_IV_LENGTH, GCM_TAG_LENGTH,
+};
+use hmac::{Hmac, Mac};
 use p256::ecdh::EphemeralSecret;
+use p256::ecdsa::signature::Signer;
+use p256::ecdsa::{DerSignature, SigningKey};
 use p256::elliptic_curve::sec1::ToEncodedPoint;
-use p256::PublicKey as P256PublicKey;
-use rand_core::OsRng;
+use p256::{PublicKey as P256PublicKey, SecretKey as P256SecretKey};
+use rand_core::{OsRng, RngCore};
 use sha2::{Digest, Sha256};
 use thiserror::Error;
+
+type Aes128Gcm12 = AesGcm<aes_gcm::aes::Aes128, U12, U12>;
+type HmacSha256 = Hmac<Sha256>;
 
 #[derive(Debug, Error)]
 pub enum BeaconStoreError {
@@ -20,6 +33,8 @@ pub enum BeaconStoreError {
     ZoneKey(String),
     #[error("Key wrap error: {0}")]
     KeyWrap(String),
+    #[error("Crypto error: {0}")]
+    Crypto(String),
 }
 
 /// RFC 6637 parameter block matching Apple PCS (`apple_core::cloudkit::pcs`).
@@ -109,6 +124,182 @@ pub fn octets(value: &[u8]) -> Vec<u8> {
     tlv(0x04, value)
 }
 
+/// Encrypt a CloudKit field value using Apple PCS AES-128-GCM (12-byte tag before ciphertext).
+pub fn encrypt_field(
+    plaintext: &[u8],
+    master_key: &[u8; 16],
+    context: &FieldContext,
+) -> Result<Vec<u8>, BeaconStoreError> {
+    let key_id = pcs::compute_key_id(master_key);
+    let truncated = &key_id[..4];
+    let header = [
+        ENCRYPTION_VERSION,
+        truncated[0],
+        truncated[1],
+        2,
+        truncated[2],
+        truncated[3],
+    ];
+    let mut iv = [0u8; GCM_IV_LENGTH];
+    OsRng.fill_bytes(&mut iv);
+
+    let enc_key = pcs::derive_encryption_key(master_key);
+    let cipher = Aes128Gcm12::new_from_slice(&enc_key)
+        .map_err(|e| BeaconStoreError::Crypto(e.to_string()))?;
+
+    let mut aad = Vec::with_capacity(header.len() + 64);
+    aad.extend_from_slice(&header);
+    aad.extend_from_slice(&context.as_bytes());
+
+    let mut buf = plaintext.to_vec();
+    let tag = cipher
+        .encrypt_in_place_detached(Nonce::from_slice(&iv), &aad, &mut buf)
+        .map_err(|e| BeaconStoreError::Crypto(e.to_string()))?;
+
+    let mut out = Vec::with_capacity(header.len() + GCM_IV_LENGTH + GCM_TAG_LENGTH + buf.len());
+    out.extend_from_slice(&header);
+    out.extend_from_slice(&iv);
+    out.extend_from_slice(tag.as_slice());
+    out.extend_from_slice(&buf);
+    Ok(out)
+}
+
+fn signature_der(key_id: &[u8], digest_alg: u64, sig_bytes: &[u8]) -> Vec<u8> {
+    sequence(&[&octets(key_id), &integer(digest_alg), &octets(sig_bytes)])
+}
+
+fn object_der(roll_count: u64, outer_sign_key_type: u64, pub_type: u64, pub_bytes: &[u8], inner_sig: &[u8]) -> Vec<u8> {
+    let pub_ref = sequence(&[&integer(pub_type), &octets(pub_bytes)]);
+    let sig_d = signature_der(&[], 1, inner_sig);
+    sequence(&[&integer(roll_count), &integer(outer_sign_key_type), &pub_ref, &sig_d])
+}
+
+/// Output of `create_protection`: fresh DER envelope + its 16-byte record master key.
+pub struct FreshProtection {
+    pub der: Vec<u8>,
+    pub master_key: [u8; 16],
+}
+
+/// Create a fresh, self-verified PCS `ShareProtection` envelope addressed to `zone_recipients`.
+///
+/// Mirrors `fresh_protection.py:create_protection`: no accessory record or key is reused.
+pub fn create_protection(
+    zone_recipients: &[P256PublicKey],
+    signing_key: Option<&P256SecretKey>,
+) -> Result<FreshProtection, BeaconStoreError> {
+    if zone_recipients.is_empty() {
+        return Err(BeaconStoreError::ZoneKey("no BeaconStore zone recipients provided".into()));
+    }
+
+    let mut master = [0u8; 16];
+    OsRng.fill_bytes(&mut master);
+
+    let mut entries: Vec<Vec<u8>> = Vec::with_capacity(zone_recipients.len());
+    for recipient in zone_recipients {
+        let enc = recipient.to_encoded_point(false);
+        let x = enc.x().ok_or_else(|| BeaconStoreError::ZoneKey("invalid recipient point".into()))?;
+        let wrapped = wrap_key(recipient, &master)?;
+        entries.push(sequence(&[
+            &sequence(&[&integer(3), &octets(x.as_ref())]),
+            &octets(&wrapped),
+            &integer(0),
+        ]));
+    }
+    entries.sort();
+    let mut entries_concat = Vec::new();
+    for e in &entries {
+        entries_concat.extend_from_slice(e);
+    }
+    let keyset = sequence(&[&integer(0), &tlv(0x31, &entries_concat)]);
+
+    // Empty metadata: SEQUENCE { [1] SEQUENCE { INTEGER 0, OCTET STRING "" } }
+    let empty_meta = sequence(&[&tlv(0xa1, &sequence(&[&integer(0), &octets(&[])]))]);
+    let meta = encrypt_field(&empty_meta, &master, &FieldContext::none())?;
+
+    let inner_scalar = pcs::derive_master_ec_scalar(&master)
+        .map_err(|e| BeaconStoreError::Crypto(e.to_string()))?;
+    let mut inner_be = inner_scalar.to_bytes_be();
+    if inner_be.len() < 32 {
+        let mut padded = vec![0u8; 32 - inner_be.len()];
+        padded.extend_from_slice(&inner_be);
+        inner_be = padded;
+    }
+    let signer_secret = P256SecretKey::from_slice(&inner_be)
+        .map_err(|e| BeaconStoreError::Crypto(e.to_string()))?;
+    let signer_pub = signer_secret.public_key().to_encoded_point(false).as_bytes().to_vec();
+    let signer_key = SigningKey::from(&signer_secret);
+
+    let outer_type = if signing_key.is_some() { 3u64 } else { 0u64 };
+    let truncated_key_id = pcs::compute_key_id(&master)[..4].to_vec();
+    let draft = ShareProtection {
+        keys: vec![],
+        meta: meta.clone(),
+        signature_data: SignatureData { version: 5u32.into(), data: vec![] },
+        hmac: vec![],
+        truncated_key_id: truncated_key_id.clone(),
+        signature: None,
+        attributes: vec![],
+        keyset_der: keyset.clone(),
+        signature_data_der: vec![],
+    };
+    let obj_draft = ObjectSignature {
+        roll_count: 0u32.into(),
+        outer_sign_key_type: outer_type.into(),
+        public_key_type: 1u32.into(),
+        public_key: signer_pub.clone(),
+        signature: PcsSignature { key_id: vec![], digest: 1u32.into(), signature: vec![] },
+        symm_key_count: None,
+        signature2: None,
+        ec_key_list_der: vec![],
+        attributes_der: vec![],
+    };
+    let msg = pcs::build_signed_data(&draft, &obj_draft)
+        .map_err(|e| BeaconStoreError::Crypto(e.to_string()))?;
+    let inner_sig: DerSignature = signer_key.sign(&msg);
+    let obj_bytes = object_der(0, outer_type, 1, &signer_pub, inner_sig.as_bytes());
+    let sig_data_der = sequence(&[&integer(5), &octets(&obj_bytes)]);
+
+    let hmac_key = pcs::derive_hmac_key(&master);
+    let mut mac = <HmacSha256 as Mac>::new_from_slice(&hmac_key)
+        .map_err(|e| BeaconStoreError::Crypto(e.to_string()))?;
+    mac.update(&keyset);
+    mac.update(&meta);
+    mac.update(&obj_bytes);
+    let mac_bytes = mac.finalize().into_bytes();
+
+    let outer = if let Some(sk) = signing_key {
+        let outer_signer = SigningKey::from(sk);
+        let outer_sig: DerSignature = outer_signer.sign(&msg);
+        let outer_enc = sk.public_key().to_encoded_point(false);
+        let outer_x = outer_enc.x().ok_or_else(|| BeaconStoreError::ZoneKey("invalid signer key".into()))?;
+        tlv(0xa3, &signature_der(outer_x.as_ref(), 1, outer_sig.as_bytes()))
+    } else {
+        vec![]
+    };
+
+    let body = sequence(&[
+        &keyset,
+        &tlv(0xa0, &octets(&meta)),
+        &tlv(0xa1, &sig_data_der),
+        &octets(&mac_bytes),
+        &tlv(0xa2, &octets(&truncated_key_id)),
+        &outer,
+    ]);
+    let encoded = tlv(0x61, &body);
+
+    // Self-verify before returning so invalid envelopes can never leave the host.
+    let parsed = ShareProtection::from_der(&encoded)
+        .map_err(|e| BeaconStoreError::Der(e.to_string()))?;
+    if !pcs::verify_protection_hmac(&parsed, &master) {
+        return Err(BeaconStoreError::Crypto("local HMAC self-verification failed".into()));
+    }
+    if let Some(reason) = pcs::describe_protection_signature(&parsed, &master) {
+        return Err(BeaconStoreError::Crypto(format!("local signature self-verification failed: {reason}")));
+    }
+
+    Ok(FreshProtection { der: encoded, master_key: master })
+}
+
 /// Select the unique zone identity matching the published P-256 x-coordinate reference list.
 ///
 /// Mirrors `zone_signing.py`: refuses to guess if zero or multiple private keys match.
@@ -189,5 +380,30 @@ mod tests {
 
         let recovered = unwrap_share_key(&pcs_key, &wrapped).unwrap();
         assert_eq!(recovered.as_slice(), &master);
+    }
+
+    #[test]
+    fn test_create_protection_self_verifies_and_decrypts_meta() {
+        use apple_core::cloudkit::pcs::{
+            decrypt_field, describe_protection_signature, unwrap_protection,
+            verify_protection_hmac, FieldContext, PcsCurve, PcsKey, ShareProtection,
+        };
+        use p256::SecretKey;
+
+        let zone_secret = SecretKey::random(&mut OsRng);
+        let zone_pub = zone_secret.public_key();
+        let fp = create_protection(&[zone_pub], Some(&zone_secret)).unwrap();
+
+        let parsed = ShareProtection::from_der(&fp.der).unwrap();
+        assert!(verify_protection_hmac(&parsed, &fp.master_key));
+        assert!(describe_protection_signature(&parsed, &fp.master_key).is_none());
+
+        let pcs_key = PcsKey::from_scalar(PcsCurve::P256, &zone_secret.to_bytes()).unwrap();
+        let unwrapped = unwrap_protection(&parsed, &[pcs_key]).unwrap();
+        assert_eq!(unwrapped.master_key.as_slice(), &fp.master_key);
+
+        let meta_pt = decrypt_field(&parsed.meta, &unwrapped, &FieldContext::none(), true).unwrap();
+        let expected = sequence(&[&tlv(0xa1, &sequence(&[&integer(0), &octets(&[])]))]);
+        assert_eq!(meta_pt, expected);
     }
 }

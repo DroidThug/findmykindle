@@ -629,10 +629,12 @@ dependencies = [
 name = "findmykindle-core"
 version = "0.1.0"
 dependencies = [
+ "aes-gcm",
  "aes-kw",
  "apple-core",
  "base64 0.22.1",
  "hex",
+ "hmac",
  "p224",
  "p256",
  "rand_core 0.6.4",
