@@ -7,150 +7,343 @@
   <style>
     :root {
       color-scheme: dark;
-      --bg: #0f1115;
-      --card: #171a21;
-      --border: #262b36;
-      --text: #e6e9ef;
-      --muted: #8b93a7;
-      --accent: #4c8dff;
-      --accent-hover: #6aa0ff;
+      --bg: #0c0e12;
+      --card: #151820;
+      --card-hover: #1b1f29;
+      --border: #252a36;
+      --text: #eef1f6;
+      --muted: #8c95a8;
+      --accent: #4f8cff;
+      --accent-soft: rgba(79, 140, 255, 0.14);
       --ok: #34d399;
+      --ok-soft: rgba(52, 211, 153, 0.14);
+      --err: #f87171;
     }
     * { box-sizing: border-box; }
     body {
       margin: 0;
-      padding: 24px;
+      padding: 28px 24px;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       background: var(--bg);
       color: var(--text);
+      min-height: 100vh;
     }
-    h1 { margin: 0 0 4px; font-size: 22px; }
-    p.sub { margin: 0 0 20px; color: var(--muted); font-size: 13px; }
-    .grid { display: grid; gap: 16px; max-width: 760px; }
+    .shell { max-width: 680px; margin: 0 auto; }
+    .header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 18px; }
+    .header h1 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
+    .header span { font-size: 12px; color: var(--muted); }
+
+    /* Stepper */
+    .stepper { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 22px; }
+    .step-pill {
+      padding: 8px 10px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      font-size: 12px;
+      color: var(--muted);
+      text-align: center;
+      cursor: pointer;
+      user-select: none;
+    }
+    .step-pill.active { border-color: var(--accent); background: var(--accent-soft); color: var(--text); font-weight: 600; }
+    .step-pill.done { border-color: rgba(52, 211, 153, 0.45); color: var(--ok); }
+
     .card {
       background: var(--card);
       border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 22px;
+      margin-bottom: 14px;
+    }
+    .card h2 { margin: 0 0 6px; font-size: 17px; }
+    .card p.desc { margin: 0 0 18px; font-size: 13px; color: var(--muted); line-height: 1.5; }
+
+    /* Mode cards */
+    .modes { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .mode-card {
+      border: 1px solid var(--border);
       border-radius: 12px;
       padding: 16px;
+      background: #101319;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
     }
-    .card h2 { margin: 0 0 12px; font-size: 15px; }
-    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; margin-bottom: 10px; }
-    label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); flex: 1; min-width: 140px; }
+    .mode-card:hover { background: var(--card-hover); }
+    .mode-card.selected { border-color: var(--accent); background: var(--accent-soft); }
+    .mode-title { font-size: 14px; font-weight: 600; margin-bottom: 4px; display: flex; align-items: center; gap: 6px; }
+    .badge {
+      font-size: 10px;
+      padding: 2px 6px;
+      border-radius: 999px;
+      background: var(--ok-soft);
+      color: var(--ok);
+      font-weight: 600;
+    }
+    .badge.warn { background: rgba(251, 191, 36, 0.14); color: #fbbf24; }
+    .mode-desc { font-size: 12px; color: var(--muted); line-height: 1.45; }
+
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+    label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--muted); }
     input {
-      background: #0d0f13;
+      background: #0b0d11;
       color: var(--text);
       border: 1px solid var(--border);
       border-radius: 8px;
-      padding: 8px 10px;
+      padding: 9px 11px;
       font-size: 13px;
+      outline: none;
     }
+    input:focus { border-color: var(--accent); }
+
+    details { margin-top: 12px; }
+    summary { font-size: 12px; color: var(--muted); cursor: pointer; user-select: none; margin-bottom: 8px; }
+
+    .actions { display: flex; justify-content: space-between; align-items: center; margin-top: 18px; gap: 10px; }
+    .btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
     button {
       background: var(--accent);
       color: #fff;
       border: 0;
       border-radius: 8px;
-      padding: 8px 14px;
+      padding: 9px 16px;
       font-size: 13px;
       font-weight: 600;
       cursor: pointer;
     }
-    button:hover { background: var(--accent-hover); }
-    button.secondary { background: #262b36; }
-    button.secondary:hover { background: #323947; }
-    pre {
-      margin: 0;
-      padding: 12px;
-      background: #0b0d11;
+    button:hover { filter: brightness(1.1); }
+    button.secondary { background: #232834; color: var(--text); }
+    button.ghost { background: transparent; color: var(--muted); padding: 9px 10px; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .status-box {
+      margin-top: 14px;
+      padding: 12px 14px;
+      border-radius: 10px;
       border: 1px solid var(--border);
-      border-radius: 8px;
+      background: #0b0d11;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
       font-size: 12px;
+      line-height: 1.5;
       white-space: pre-wrap;
-      min-height: 90px;
-      color: var(--ok);
+      color: var(--muted);
+    }
+    .status-box.ok { border-color: rgba(52, 211, 153, 0.4); color: var(--ok); }
+    .status-box.err { border-color: rgba(248, 113, 113, 0.45); color: var(--err); }
+
+    .hidden { display: none; }
+    .checklist { list-style: none; padding: 0; margin: 0 0 14px; display: grid; gap: 8px; }
+    .checklist li {
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #101319;
+      font-size: 13px;
+    }
+    .mac-pill {
+      display: inline-block;
+      margin-top: 8px;
+      padding: 5px 10px;
+      border-radius: 8px;
+      background: var(--accent-soft);
+      color: #a8c7ff;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 13px;
     }
   </style>
 </head>
 <body>
-  <div class="grid">
-    <div>
+  <div class="shell">
+    <div class="header">
       <h1>findmykindle</h1>
-      <p class="sub">OpenHaystack / OpenTagViewer keygen, optional BeaconStore seed export, and Kindle SSH deployment.</p>
+      <span>Setup Wizard · v0.1.0</span>
     </div>
 
-    <div class="card">
-      <h2>1. Keys</h2>
-      <div class="row">
-        <label>Output directory<input id="keyOut" value="." /></label>
-        <button onclick="genKeys()">Generate OpenHaystack Keypair</button>
+    <div class="stepper">
+      <div class="step-pill active" id="pill-1" onclick="goStep(1)">1. Mode</div>
+      <div class="step-pill" id="pill-2" onclick="goStep(2)">2. Keys</div>
+      <div class="step-pill" id="pill-3" onclick="goStep(3)">3. Kindle</div>
+      <div class="step-pill" id="pill-4" onclick="goStep(4)">4. Ready</div>
+    </div>
+
+    <!-- Step 1: Mode -->
+    <div class="card" id="step-1">
+      <h2>Choose how you want to track your Kindle</h2>
+      <p class="desc">Both modes use on-device BLE advertising over <code>/dev/stpbt</code> with live battery reporting.</p>
+      <div class="modes">
+        <div class="mode-card selected" id="mode-oh" onclick="selectMode('oh')">
+          <div class="mode-title">OpenHaystack <span class="badge">Recommended</span></div>
+          <div class="mode-desc">No Apple ID required. Generate a local P-224 keypair and track your Kindle in <b>OpenTagViewer</b> (Android) or <b>go-haystack</b>.</div>
+        </div>
+        <div class="mode-card" id="mode-bs" onclick="selectMode('bs')">
+          <div class="mode-title">Apple Find My <span class="badge warn">Optional</span></div>
+          <div class="mode-desc">Registers a <code>BeaconStore</code> item so your Kindle appears directly inside Apple's native Find My app.</div>
+        </div>
       </div>
-      <div class="row">
-        <label>tracker.private.json (optional BeaconStore)<input id="trackerPath" value="esp32-findmy-integration/private/tracker.private.json" /></label>
-        <label>Seed output<input id="seedOut" value="findmy_seed.txt" /></label>
-        <button class="secondary" onclick="exportSeed()">Export Seed</button>
+      <div class="actions">
+        <span></span>
+        <button onclick="goStep(2)">Continue →</button>
       </div>
     </div>
 
-    <div class="card">
-      <h2>2. Kindle (SSH)</h2>
-      <div class="row">
-        <label>Host<input id="host" value="192.168.0.242" /></label>
-        <label>Port<input id="port" type="number" value="2222" /></label>
-        <label>User<input id="user" value="root" /></label>
-        <label>Password<input id="password" type="password" value="" placeholder="(empty)" /></label>
+    <!-- Step 2: Keys -->
+    <div class="card hidden" id="step-2">
+      <div id="keys-oh">
+        <h2>Generate your tracking keys</h2>
+        <p class="desc">Creates <code>kindle.keys</code> (keep private for OpenTagViewer) and <code>haystack.key</code> (copied to your Kindle). Nothing leaves this computer.</p>
+        <button onclick="genKeys()">Generate P-224 Keypair</button>
+        <details>
+          <summary>Advanced: output directory</summary>
+          <label>Output directory<input id="keyOut" value="." /></label>
+        </details>
       </div>
-      <div class="row">
-        <label>Binary path<input id="binPath" value="haystack_beacon" /></label>
-        <label>KUAL dir<input id="kualDir" value="extensions/kindle_findmy" /></label>
+
+      <div id="keys-bs" class="hidden">
+        <h2>Export your BeaconStore seed</h2>
+        <p class="desc">Native Rust Apple login/registration via <code>apple-core</code> is coming next. For now, export <code>findmy_seed.txt</code> from an existing <code>tracker.private.json</code> created by <code>scripts/setup_host.sh</code>.</p>
+        <div class="grid2">
+          <label>tracker.private.json<input id="trackerPath" value="esp32-findmy-integration/private/tracker.private.json" /></label>
+          <label>Output seed file<input id="seedOut" value="findmy_seed.txt" /></label>
+        </div>
+        <button onclick="exportSeed()">Export Seed</button>
       </div>
-      <div class="row">
-        <button class="secondary" onclick="checkKindle()">Check Connection</button>
+
+      <div id="key-status" class="status-box hidden"></div>
+      <div class="actions">
+        <button class="ghost" onclick="goStep(1)">← Back</button>
+        <button onclick="goStep(3)">Continue →</button>
+      </div>
+    </div>
+
+    <!-- Step 3: Kindle -->
+    <div class="card hidden" id="step-3">
+      <h2>Connect & deploy to your Kindle</h2>
+      <p class="desc">Make sure SSH is running on your jailbroken Kindle (e.g., KOReader SSH on port <code>2222</code>).</p>
+      <div class="grid2">
+        <label>Kindle IP / Host<input id="host" value="192.168.0.242" /></label>
+        <label>SSH Port<input id="port" type="number" value="2222" /></label>
+        <label>Username<input id="user" value="root" /></label>
+        <label>Password (blank if passwordless)<input id="password" type="password" value="" placeholder="Empty" /></label>
+      </div>
+      <details>
+        <summary>Advanced: artifact paths</summary>
+        <div class="grid2">
+          <label>haystack_beacon binary<input id="binPath" value="haystack_beacon" /></label>
+          <label>KUAL extension directory<input id="kualDir" value="extensions/kindle_findmy" /></label>
+        </div>
+      </details>
+      <div class="btn-row">
+        <button class="secondary" onclick="checkKindle()">Test Connection</button>
         <button onclick="deployKindle()">Deploy to Kindle</button>
       </div>
+      <div id="kindle-status" class="status-box hidden"></div>
+      <div class="actions">
+        <button class="ghost" onclick="goStep(2)">← Back</button>
+        <button onclick="goStep(4)">Finish →</button>
+      </div>
     </div>
 
-    <div class="card">
-      <h2>Output</h2>
-      <pre id="out">Ready.</pre>
+    <!-- Step 4: Ready -->
+    <div class="card hidden" id="step-4">
+      <h2>You're ready to track</h2>
+      <p class="desc">Complete these final steps on your Kindle:</p>
+      <ul class="checklist">
+        <li>1. Copy your key (<code>haystack.key</code> → <code>/mnt/us/haystack.key</code> or <code>findmy_seed.txt</code> → <code>/var/local/findmy_seed.txt</code>).</li>
+        <li>2. Open <b>KUAL → Kindle Find My → Enable (Burst mode)</b>.</li>
+        <li>3. Default preset is <b>60s burst / 15m sleep</b> (configurable inside <b>Burst Preset</b>).</li>
+        <li id="final-viewer">4. Import <code>kindle.keys</code> into <b>OpenTagViewer</b> (Android) or <b>go-haystack</b>.</li>
+      </ul>
+      <div class="actions">
+        <button class="ghost" onclick="goStep(3)">← Back</button>
+        <button class="secondary" onclick="goStep(1)">Start Over</button>
+      </div>
     </div>
   </div>
 
   <script>
-    const out = document.getElementById("out");
     const invoke = (cmd, args) => window.__TAURI__.core.invoke(cmd, args);
     const val = (id) => document.getElementById(id).value;
+    let currentStep = 1;
+    let mode = "oh";
 
-    async function run(fn) {
-      out.textContent = "Working...";
-      try {
-        out.textContent = await fn();
-      } catch (err) {
-        out.textContent = "Error: " + err;
+    function goStep(n) {
+      currentStep = n;
+      for (let i = 1; i <= 4; i++) {
+        document.getElementById("step-" + i).classList.toggle("hidden", i !== n);
+        const pill = document.getElementById("pill-" + i);
+        pill.classList.toggle("active", i === n);
+        pill.classList.toggle("done", i < n);
       }
     }
 
-    function genKeys() {
-      run(() => invoke("generate_keys", { outDir: val("keyOut") }));
+    function selectMode(m) {
+      mode = m;
+      document.getElementById("mode-oh").classList.toggle("selected", m === "oh");
+      document.getElementById("mode-bs").classList.toggle("selected", m === "bs");
+      document.getElementById("keys-oh").classList.toggle("hidden", m !== "oh");
+      document.getElementById("keys-bs").classList.toggle("hidden", m !== "bs");
+      document.getElementById("final-viewer").innerHTML =
+        m === "oh"
+          ? "4. Import <code>kindle.keys</code> into <b>OpenTagViewer</b> (Android) or <b>go-haystack</b>."
+          : "4. Check Apple's <b>Find My</b> app under <b>Items</b> (first location can take ~15–30 min).";
     }
-    function exportSeed() {
-      run(() => invoke("export_seed", { trackerPath: val("trackerPath"), outPath: val("seedOut") }));
+
+    function showBox(id, text, kind) {
+      const el = document.getElementById(id);
+      el.textContent = text;
+      el.className = "status-box " + (kind || "");
     }
-    function checkKindle() {
-      run(() => invoke("check_kindle", {
-        host: val("host"),
-        port: Number(val("port")),
-        user: val("user"),
-        password: val("password"),
-      }));
+
+    async function genKeys() {
+      showBox("key-status", "Generating P-224 keypair...");
+      try {
+        const res = await invoke("generate_keys", { outDir: val("keyOut") });
+        showBox("key-status", res, "ok");
+      } catch (e) {
+        showBox("key-status", "Error: " + e, "err");
+      }
     }
-    function deployKindle() {
-      run(() => invoke("deploy_kindle", {
-        host: val("host"),
-        port: Number(val("port")),
-        user: val("user"),
-        password: val("password"),
-        binaryPath: val("binPath"),
-        kualDir: val("kualDir"),
-      }));
+
+    async function exportSeed() {
+      showBox("key-status", "Exporting findmy_seed.txt...");
+      try {
+        const res = await invoke("export_seed", { trackerPath: val("trackerPath"), outPath: val("seedOut") });
+        showBox("key-status", res, "ok");
+      } catch (e) {
+        showBox("key-status", "Error: " + e, "err");
+      }
+    }
+
+    async function checkKindle() {
+      showBox("kindle-status", "Connecting over SSH...");
+      try {
+        const res = await invoke("check_kindle", {
+          host: val("host"),
+          port: Number(val("port")),
+          user: val("user"),
+          password: val("password"),
+        });
+        showBox("kindle-status", "Connected!\n" + res.trim(), "ok");
+      } catch (e) {
+        showBox("kindle-status", "Connection failed: " + e, "err");
+      }
+    }
+
+    async function deployKindle() {
+      showBox("kindle-status", "Deploying haystack_beacon and KUAL extension...");
+      try {
+        const res = await invoke("deploy_kindle", {
+          host: val("host"),
+          port: Number(val("port")),
+          user: val("user"),
+          password: val("password"),
+          binaryPath: val("binPath"),
+          kualDir: val("kualDir"),
+        });
+        showBox("kindle-status", res, "ok");
+      } catch (e) {
+        showBox("kindle-status", "Deploy failed: " + e, "err");
+      }
     }
   </script>
 </body>
