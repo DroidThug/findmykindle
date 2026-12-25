@@ -43,7 +43,8 @@ stop_all() {
 }
 
 run_burst_loop() {
-    trap 'killall haystack_beacon >/dev/null 2>&1 || true; lipc-set-prop com.lab126.powerd preventScreenSaver 0 >/dev/null 2>&1 || true; start btmanagerd >/dev/null 2>&1 || true; start acsbtfd >/dev/null 2>&1 || true; exit 0' EXIT INT TERM
+    trap '' HUP
+    trap 'echo "Burst loop exiting (signal/exit) at $(date -u +%s)" >> "$LOG"; killall haystack_beacon >/dev/null 2>&1 || true; lipc-set-prop com.lab126.powerd preventScreenSaver 0 >/dev/null 2>&1 || true; start btmanagerd >/dev/null 2>&1 || true; start acsbtfd >/dev/null 2>&1 || true; exit 0' EXIT INT TERM
     while true; do
         PWR_STATE="$(lipc-get-prop com.lab126.powerd state 2>/dev/null || true)"
         CONN="$(lipc-get-prop com.lab126.btfd BTconnectedDevName 2>/dev/null || true)"
@@ -82,7 +83,11 @@ case "${1:-status}" in
         stop_all
         ensure_bin
         : > "$LOG"
-        nohup /bin/sh -c "exec '$EXT_DIR/bin/control.sh' _burst-loop" >/dev/null 2>&1 < /dev/null &
+        if command -v setsid >/dev/null 2>&1; then
+            setsid /bin/sh "$EXT_DIR/bin/control.sh" _burst-loop >/dev/null 2>&1 < /dev/null &
+        else
+            nohup /bin/sh -c "exec '$EXT_DIR/bin/control.sh' _burst-loop" >/dev/null 2>&1 < /dev/null &
+        fi
         echo $! > "$PIDFILE"
         msg "FindMy: burst started (${BURST_S}s/${WAKE_INTERVAL_S}s)"
         ;;
