@@ -106,6 +106,7 @@ fn main() {
             .invoke_handler(tauri::generate_handler![
                 apple_backend_status,
                 apple_cmd::apple_local_setup_status,
+                apple_cmd::apple_provision_machine,
                 apple_cmd::apple_login,
                 apple_cmd::apple_session_state,
                 apple_cmd::apple_2fa_methods,

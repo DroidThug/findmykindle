@@ -247,6 +247,7 @@
           </div>
           <div class="btn-row">
             <button class="sm" onclick="appleLogin()">Sign In</button>
+            <button class="secondary sm" onclick="appleProvisionMachine()">Prepare Machine</button>
             <button class="secondary sm" onclick="appleRegisterBeacon()">Register in Find My</button>
             <button class="secondary sm" onclick="appleRefreshState()">Refresh State</button>
             <button class="secondary sm" onclick="appleSaveState()">Save Session</button>
@@ -505,6 +506,22 @@
         el.textContent = c + " · " + m + " (" + s.data_dir + ")";
       } catch (e) {
         el.textContent = "Local setup status unavailable.";
+      }
+    }
+
+    async function appleProvisionMachine() {
+      const coreadiPath = val("apple-coreadi").trim() || null;
+      const machinePath = val("apple-machine").trim() || null;
+      showBox("key-status", "Provisioning virtual machine with Apple Grand Slam...");
+      try {
+        const res = await invoke("apple_provision_machine", {
+          coreadiPath,
+          machinePath,
+        });
+        showBox("key-status", res, "ok");
+        await appleCheckLocalSetup();
+      } catch (e) {
+        showBox("key-status", "Provisioning failed: " + e, "err");
       }
     }
 

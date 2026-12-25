@@ -6,7 +6,8 @@ use findmykindle_core::apple::login::{LoginResult, LoginState, SecondFactorMetho
 use findmykindle_core::apple::session::{zeroize_password, OpenFinderSession};
 use findmykindle_core::cloudkit_save::build_record_save_url;
 use findmykindle_core::coreadi_anisette::{
-    check_local_setup, default_app_data_dir, open_session_with_coreadi, LocalAppleSetupStatus,
+    check_local_setup, default_app_data_dir, open_session_with_coreadi, provision_and_save_machine,
+    LocalAppleSetupStatus,
 };
 use serde::Serialize;
 use std::path::Path;
@@ -75,6 +76,35 @@ fn map_login_result(res: LoginResult) -> LoginResultDto {
 pub fn apple_local_setup_status() -> LocalAppleSetupStatus {
     let dir = default_app_data_dir();
     check_local_setup(&dir)
+}
+
+#[tauri::command]
+pub async fn apple_provision_machine(
+    coreadi_path: Option<String>,
+    machine_path: Option<String>,
+) -> Result<String, String> {
+    let dir = default_app_data_dir();
+    let coreadi = coreadi_path
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| dir.join("CoreADI.x86_64").display().to_string());
+    let machine = machine_path
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| dir.join("machine.json").display().to_string());
+
+    if !Path::new(&coreadi).is_file() {
+        return Err(format!(
+            "CoreADI.x86_64 not found at {coreadi}. Place it there (or specify it under Advanced)."
+        ));
+    }
+
+    let routing = provision_and_save_machine(Path::new(&coreadi), Path::new(&machine))
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(format!(
+        "Provisioned new virtual machine (routing={routing}) and saved to {machine} (0600)."
+    ))
 }
 
 #[tauri::command]

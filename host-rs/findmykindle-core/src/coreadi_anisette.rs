@@ -152,3 +152,61 @@ pub fn open_session_with_coreadi(
     .map_err(|e| CoreAdiLoaderError::Apple(e.to_string()))?;
     Ok((Arc::new(session), anisette))
 }
+
+/// Generate a fresh virtual machine, provision it with Apple Grand Slam using `CoreADI`,
+/// and write the resulting `.machine.json` to `machine_out_path` (creating parent dirs).
+pub async fn provision_and_save_machine(
+    coreadi_path: &Path,
+    machine_out_path: &Path,
+) -> Result<i64, CoreAdiLoaderError> {
+    use crate::apple::anisette::{provision_new_machine, DS_ID};
+
+    let image = std::fs::read(coreadi_path).map_err(|source| CoreAdiLoaderError::Io {
+        path: coreadi_path.display().to_string(),
+        source,
+    })?;
+    let mut machine = generate_fresh_machine();
+    let http = Http::new(std::time::Duration::from_secs(30))
+        .map_err(|e| CoreAdiLoaderError::Apple(e.to_string()))?;
+    let anisette = Arc::new(
+        CoreAdiAnisette::new(&image, &machine, http)
+            .map_err(|e| CoreAdiLoaderError::Apple(e.to_string()))?,
+    );
+
+    let routing = provision_new_machine(&anisette, DS_ID)
+        .await
+        .map_err(|e| CoreAdiLoaderError::Apple(e.to_string()))?;
+    let store_export = anisette
+        .export_store()
+        .map_err(|e| CoreAdiLoaderError::Apple(e.to_string()))?;
+
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs_f64())
+        .unwrap_or(0.0);
+    machine.identity.routing = Some(routing);
+    machine.identity.provisioned_at = Some(now);
+    machine.store_export = store_export;
+
+    if let Some(parent) = machine_out_path.parent() {
+        std::fs::create_dir_all(parent).map_err(|source| CoreAdiLoaderError::Io {
+            path: parent.display().to_string(),
+            source,
+        })?;
+    }
+    let tmp = machine_out_path.with_extension("json.tmp");
+    std::fs::write(&tmp, machine.to_json()).map_err(|source| CoreAdiLoaderError::Io {
+        path: tmp.display().to_string(),
+        source,
+    })?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600));
+    }
+    std::fs::rename(&tmp, machine_out_path).map_err(|source| CoreAdiLoaderError::Io {
+        path: machine_out_path.display().to_string(),
+        source,
+    })?;
+    Ok(routing)
+}
