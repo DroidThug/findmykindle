@@ -928,6 +928,8 @@
             <div class="grid2">
               <label>Apple ID email<input id="apple-email" type="email" autocomplete="username" placeholder="you@icloud.com" /></label>
               <label>Password<input id="apple-password" type="password" autocomplete="current-password" placeholder="Required for sign-in" /></label>
+              <label>Tracker name<input id="apple-tracker-name" value="Kindle" placeholder="e.g. Kindle Paperwhite" /></label>
+              <label>Emoji<input id="apple-tracker-emoji" value="📖" maxlength="4" placeholder="📖" /></label>
             </div>
             <div class="btn-row">
               <button type="button" id="btn-apple-login" class="btn" data-onclick="appleLogin(this)">Sign In</button>
@@ -1663,10 +1665,12 @@
     }
 
     async function appleRegisterBeacon(btn) {
+      const name = val("apple-tracker-name").trim() || "Kindle";
+      const emoji = val("apple-tracker-emoji").trim() || "📖";
       await withBusy(btn, async () => {
-        showBox("key-status", "Checking Find My readiness…");
+        showBox("key-status", "Checking Find My readiness for " + emoji + " " + name + "…");
         try {
-          const res = await invoke("apple_beacon_register", { name: "Kindle", emoji: "📖" });
+          const res = await invoke("apple_beacon_register", { name, emoji });
           showBox("key-status", res, "ok");
         } catch (e) {
           showBox("key-status", "Readiness check failed: " + e, "err");
