@@ -343,6 +343,38 @@ pub fn select_zone_identity_x(
     }
 }
 
+/// Select the unique P-256 zone signing key from `parent_private_keys` matching
+/// `ec_key_list_der`. Refuses to guess if zero or multiple private keys match.
+pub fn select_zone_signing_key(
+    ec_key_list_der: &[u8],
+    parent_private_keys: &[pcs::PcsKey],
+) -> Result<P256SecretKey, BeaconStoreError> {
+    let mut pairs: Vec<([u8; 32], P256SecretKey)> = Vec::new();
+    for k in parent_private_keys {
+        if !matches!(k.curve, pcs::PcsCurve::P256) {
+            continue;
+        }
+        let scalar = pcs::PcsKey::fixed(&k.d, 32);
+        let sk = match P256SecretKey::from_slice(&scalar) {
+            Ok(s) => s,
+            Err(_) => continue,
+        };
+        let enc = sk.public_key().to_encoded_point(false);
+        if let Some(xb) = enc.x() {
+            let mut x = [0u8; 32];
+            x.copy_from_slice(xb.as_ref());
+            pairs.push((x, sk));
+        }
+    }
+    let xs: Vec<[u8; 32]> = pairs.iter().map(|(x, _)| *x).collect();
+    let chosen_x = select_zone_identity_x(ec_key_list_der, &xs)?;
+    pairs
+        .into_iter()
+        .find(|(x, _)| *x == chosen_x)
+        .map(|(_, sk)| sk)
+        .ok_or_else(|| BeaconStoreError::ZoneKey("matched zone signing key disappeared".into()))
+}
+
 /// Generated identity for a new `MasterBeaconRecord` + `BeaconNamingRecord` pair.
 #[derive(Debug, Clone)]
 pub struct BeaconIdentity {

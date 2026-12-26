@@ -961,6 +961,27 @@
               </div>
             </details>
 
+            <details class="disclosure" id="apple-create-details">
+              <summary>Create item in Apple Find My</summary>
+              <div class="disclosure-body">
+                <p class="surface-note">Unlocks your existing Find My zone key once using a trusted device's screen passcode (never saved; one attempt only) and creates a brand-new item.</p>
+                <div class="inline-row">
+                  <button type="button" class="btn secondary sm" data-onclick="appleLoadRecoveryDevices(this)">Load Devices</button>
+                  <label>Trusted device
+                    <select id="apple-recovery-device">
+                      <option value="">Load devices first…</option>
+                    </select>
+                  </label>
+                </div>
+                <div class="inline-row" style="margin-bottom: 0;">
+                  <label>Device screen passcode (one attempt)
+                    <input id="apple-recovery-passcode" type="password" autocomplete="off" placeholder="Screen unlock passcode" />
+                  </label>
+                  <button type="button" class="btn sm" data-onclick="appleCreateBeaconLive(this)">Create in Find My</button>
+                </div>
+              </div>
+            </details>
+
             <details class="disclosure">
               <summary>Advanced: custom file paths</summary>
               <div class="disclosure-body">
@@ -1722,6 +1743,67 @@
       });
     }
 
+    async function appleLoadRecoveryDevices(btn) {
+      const sel = document.getElementById("apple-recovery-device");
+      await withBusy(btn, async () => {
+        try {
+          const devices = await invoke("apple_recovery_devices");
+          sel.innerHTML = "";
+          if (!Array.isArray(devices) || devices.length === 0) {
+            sel.innerHTML = '<option value="">No recoverable devices found</option>';
+            showBox("key-status", "No recoverable devices returned by Apple.", "err");
+            return;
+          }
+          devices.forEach((d) => {
+            const opt = document.createElement("option");
+            opt.value = String(d.index);
+            opt.textContent = d.label;
+            sel.appendChild(opt);
+          });
+          showBox("key-status", "Loaded " + devices.length + " trusted device(s). Select one and enter its screen passcode.", "ok");
+        } catch (e) {
+          showBox("key-status", "Could not load recovery devices: " + e, "err");
+        }
+      });
+    }
+
+    async function appleCreateBeaconLive(btn) {
+      const idxRaw = document.getElementById("apple-recovery-device").value;
+      const passcode = val("apple-recovery-passcode");
+      const name = val("apple-tracker-name").trim() || "Kindle";
+      const emoji = val("apple-tracker-emoji").trim() || "📖";
+      const seedOutPath = val("seedOut").trim() || null;
+      if (idxRaw === "") {
+        showBox("key-status", "Load and select a trusted device first.", "err");
+        return;
+      }
+      if (!passcode) {
+        showBox("key-status", "Enter the selected device's screen unlock passcode.", "err");
+        return;
+      }
+      await withBusy(btn, async () => {
+        showBox("key-status", "Unlocking keychain and creating " + emoji + " " + name + " in Apple Find My…");
+        try {
+          const res = await invoke("apple_beacon_register_live", {
+            deviceIndex: Number(idxRaw),
+            passcode,
+            name,
+            emoji,
+            seedOutPath,
+          });
+          document.getElementById("apple-recovery-passcode").value = "";
+          showBox("key-status", res, "ok");
+          const match = String(res).match(/Seed saved:\s*(.+)/);
+          if (match) {
+            showConfirmRow(match[1].trim(), "findmy_seed.txt · " + name);
+          }
+        } catch (e) {
+          document.getElementById("apple-recovery-passcode").value = "";
+          showBox("key-status", "Creation failed: " + e, "err");
+        }
+      });
+    }
+
     async function appleSubmit2faCode(btn) {
       const m = selected2faMethod();
       const code = val("apple-2fa-code").trim();
@@ -1805,6 +1887,8 @@
       "appleSaveState(this)": (b) => appleSaveState(b),
       "appleLogout(this)": (b) => appleLogout(b),
       "appleLoad2faMethods(this)": (b) => appleLoad2faMethods(b),
+      "appleLoadRecoveryDevices(this)": (b) => appleLoadRecoveryDevices(b),
+      "appleCreateBeaconLive(this)": (b) => appleCreateBeaconLive(b),
       "appleSend2faCode(this)": (b) => appleSend2faCode(b),
       "appleSubmit2faCode(this)": (b) => appleSubmit2faCode(b),
       "exportSeed(this)": (b) => exportSeed(b),

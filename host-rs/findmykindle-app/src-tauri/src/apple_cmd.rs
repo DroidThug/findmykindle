@@ -1,15 +1,23 @@
 //! Tauri command bindings for native Rust `apple-core` session management.
 
-use findmykindle_core::apple::cloudkit::client::CloudKitClient;
+use findmykindle_core::apple::cloudkit::client::{ClientIdentity, CloudKitClient};
+use findmykindle_core::apple::cloudkit::pcs::{unwrap_protection, ObjectSignature, ShareProtection};
 use findmykindle_core::apple::cloudkit::CloudKitApi;
-use findmykindle_core::apple::login::{LoginResult, LoginState, SecondFactorMethod};
+use findmykindle_core::apple::keychain::escrow::EscrowRecord;
+use findmykindle_core::apple::keychain::session::KeychainSession;
+use findmykindle_core::apple::login::{bundles, LoginResult, LoginState, SecondFactorMethod};
 use findmykindle_core::apple::session::{zeroize_password, OpenFinderSession};
-use findmykindle_core::cloudkit_save::build_record_save_url;
+use findmykindle_core::beacon_store::select_zone_signing_key;
+use findmykindle_core::cloudkit_save::{
+    build_record_save_url, prepare_registration, send_record_save_create_only,
+    verify_registration_readback,
+};
 use findmykindle_core::coreadi_anisette::{
     check_local_setup, default_app_data_dir, open_session_with_coreadi, provision_and_save_machine,
     LocalAppleSetupStatus,
 };
 use findmykindle_core::coreadi_fetch::{ensure_coreadi, import_coreadi_from_file, DMG_URL};
+use findmykindle_core::seed;
 use serde::Serialize;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -17,6 +25,13 @@ use std::sync::{Arc, Mutex};
 #[derive(Default)]
 pub struct AppleState {
     pub session: Mutex<Option<Arc<OpenFinderSession>>>,
+    pub recovery_devices: Mutex<Vec<EscrowRecord>>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct RecoveryDeviceDto {
+    pub index: usize,
+    pub label: String,
 }
 
 impl AppleState {
@@ -329,8 +344,239 @@ pub async fn apple_beacon_register(
         "BeaconStore preflight OK for \"{name}\" {emoji}\n\
          Baseline records found: {}\n\
          Target endpoint: {save_url}\n\
-         Note: Live CREATE POST requires the zone PCS recipient key (from keychain recovery); no records were modified.",
+         Ready to create once you unlock your trusted device keychain below.",
         baseline_ids.len()
+    ))
+}
+
+async fn collect_beacon_store_ids(ck: &CloudKitClient) -> Result<Vec<String>, String> {
+    const MAX_SYNC_PAGES: usize = 50;
+    let mut ids: Vec<String> = Vec::new();
+    let mut token: Option<Vec<u8>> = None;
+    let mut pages = 0usize;
+    loop {
+        pages += 1;
+        if pages > MAX_SYNC_PAGES {
+            return Err(format!(
+                "BeaconStore sync exceeded max page limit ({MAX_SYNC_PAGES})."
+            ));
+        }
+        let page = ck
+            .record_sync("BeaconStore", token.clone(), None)
+            .await
+            .map_err(|e| e.to_string())?;
+        for change in &page.changes {
+            if let Some(id_name) = change
+                .identifier
+                .as_ref()
+                .and_then(|ri| ri.value.as_ref())
+                .and_then(|id| id.name.as_deref())
+            {
+                if !ids.iter().any(|existing| existing == id_name) {
+                    ids.push(id_name.to_string());
+                }
+            }
+        }
+        if page.complete() || page.continuation_token.is_none() {
+            break;
+        }
+        if page.continuation_token == token {
+            return Err("BeaconStore sync returned a repeating continuation token.".into());
+        }
+        token = page.continuation_token;
+    }
+    Ok(ids)
+}
+
+#[tauri::command]
+pub async fn apple_recovery_devices(
+    state: tauri::State<'_, AppleState>,
+) -> Result<Vec<RecoveryDeviceDto>, String> {
+    let session = state.get_session()?;
+    if session.login_state().await != LoginState::LoggedIn {
+        return Err("Sign in to Apple (and complete 2FA) first.".into());
+    }
+    let kc = KeychainSession::open(session.account_arc())
+        .await
+        .map_err(|e| e.to_string())?;
+    let opts = kc.recovery_options().await.map_err(|e| e.to_string())?;
+    let dtos: Vec<RecoveryDeviceDto> = opts
+        .recoverable
+        .iter()
+        .enumerate()
+        .map(|(index, rec)| RecoveryDeviceDto {
+            index,
+            label: rec.describe(),
+        })
+        .collect();
+    *state.recovery_devices.lock().map_err(|_| "lock poisoned")? = opts.recoverable;
+    Ok(dtos)
+}
+
+#[tauri::command]
+pub async fn apple_beacon_register_live(
+    state: tauri::State<'_, AppleState>,
+    device_index: usize,
+    passcode: String,
+    name: String,
+    emoji: String,
+    seed_out_path: Option<String>,
+) -> Result<String, String> {
+    let session = state.get_session()?;
+    if session.login_state().await != LoginState::LoggedIn {
+        return Err("Sign in to Apple (and complete 2FA) first.".into());
+    }
+
+    let app_dir = default_app_data_dir();
+    let block_file = app_dir.join("recovery-blocked.json");
+    if block_file.exists() {
+        return Err(format!(
+            "A previous keychain recovery attempt was blocked/unknown ({}). Inspect and remove it manually before retrying.",
+            block_file.display()
+        ));
+    }
+
+    let escrow = {
+        let guard = state.recovery_devices.lock().map_err(|_| "lock poisoned")?;
+        guard
+            .get(device_index)
+            .cloned()
+            .ok_or_else(|| "Selected recovery device not found. Click Load Devices first.".to_string())?
+    };
+
+    // Checkpoint BEFORE sending passcode so a failed/interrupted attempt never auto-retries.
+    std::fs::create_dir_all(&app_dir).map_err(|e| e.to_string())?;
+    std::fs::write(
+        &block_file,
+        r#"{"reason":"recovery attempt pending; outcome unknown","automatic_retries":false}"#,
+    )
+    .map_err(|e| e.to_string())?;
+
+    let kc = KeychainSession::open(session.account_arc())
+        .await
+        .map_err(|e| e.to_string())?;
+    let peer = kc
+        .recover(&escrow, &passcode)
+        .await
+        .map_err(|e| format!("Keychain recovery failed (no automatic retry): {e}"))?;
+    let _ = std::fs::remove_file(&block_file);
+
+    let service_keys = kc.pcs_keys(&peer).await.map_err(|e| e.to_string())?;
+
+    let account = session.account_arc();
+    let ck = CloudKitClient::new(account.clone());
+    let info = ck.open_container(false).await.map_err(|e| e.to_string())?;
+    let gateway = info
+        .database_gateway_url
+        .as_deref()
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| "CloudKit container did not return a database_gateway_url.".to_string())?;
+
+    let zones = ck.zone_retrieve().await.map_err(|e| e.to_string())?;
+    let zone = zones
+        .iter()
+        .filter_map(|z| z.target_zone.as_ref())
+        .find(|z| {
+            z.zone_identifier
+                .as_ref()
+                .and_then(|zi| zi.value.as_ref())
+                .and_then(|v| v.name.as_deref())
+                == Some("BeaconStore")
+        })
+        .ok_or_else(|| "BeaconStore zone is missing. It will not be created automatically.".to_string())?;
+
+    let pinfo = zone
+        .protection_info
+        .as_ref()
+        .ok_or_else(|| "BeaconStore zone has no protection_info.".to_string())?;
+    let zone_der = pinfo
+        .protection_info
+        .as_deref()
+        .ok_or_else(|| "BeaconStore zone protection_info bytes missing.".to_string())?;
+    let zone_tag = pinfo
+        .protection_info_tag
+        .as_deref()
+        .ok_or_else(|| "BeaconStore zone protection_info_tag missing.".to_string())?;
+
+    let zone_protection = ShareProtection::from_der(zone_der).map_err(|e| e.to_string())?;
+    let parent = unwrap_protection(&zone_protection, &service_keys).map_err(|e| e.to_string())?;
+    let zone_obj =
+        ObjectSignature::from_der(&zone_protection.signature_data.data).map_err(|e| e.to_string())?;
+    let signing_key =
+        select_zone_signing_key(&zone_obj.ec_key_list_der, &parent.meta.private_keys)
+            .map_err(|e| e.to_string())?;
+    let signing_pub = signing_key.public_key();
+
+    let baseline_ids = collect_beacon_store_ids(&ck).await?;
+    let paired_at = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+
+    let mut prepared = prepare_registration(
+        &name,
+        &emoji,
+        paired_at,
+        &[signing_pub],
+        Some(&signing_key),
+        &baseline_ids,
+    )
+    .map_err(|e| e.to_string())?;
+
+    let ck_token = account
+        .service_token("cloudKitToken")
+        .await
+        .ok_or_else(|| "Missing cloudKitToken; sign in again.".to_string())?;
+    let ck_client_info = ClientIdentity::parse(&account.device().identity.client_info(bundles::XCODE))
+        .cloud_kit_client_info();
+    let ani_headers = account.anisette_headers().await.map_err(|e| e.to_string())?;
+
+    let journal_path = app_dir.join("registration.json");
+    std::fs::write(
+        &journal_path,
+        serde_json::to_string_pretty(&prepared.journal).map_err(|e| e.to_string())?,
+    )
+    .map_err(|e| e.to_string())?;
+
+    let statuses = send_record_save_create_only(
+        gateway,
+        &info.user_id,
+        &ck_token,
+        &ck_client_info,
+        &ani_headers,
+        zone_tag,
+        &mut prepared,
+    )
+    .await
+    .map_err(|e| e.to_string())?;
+
+    let after_ids = collect_beacon_store_ids(&ck).await?;
+    verify_registration_readback(&mut prepared.journal, &after_ids).map_err(|e| e.to_string())?;
+    std::fs::write(
+        &journal_path,
+        serde_json::to_string_pretty(&prepared.journal).map_err(|e| e.to_string())?,
+    )
+    .map_err(|e| e.to_string())?;
+
+    let seed_path = seed_out_path
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| app_dir.join("findmy_seed.txt"));
+    seed::write_seed_file(&prepared.seed, &seed_path).map_err(|e| e.to_string())?;
+
+    Ok(format!(
+        "Created & verified \"{name}\" {emoji} in Apple Find My!\n\
+         Records: {} ({}) + {} ({})\n\
+         Baseline intact: {} pre-existing records\n\
+         Seed saved: {}\n\
+         (First pin in Apple Find My can take ~15–30 min.)",
+        prepared.identity.record_id,
+        statuses.first().map(|s| s.1).unwrap_or(0),
+        prepared.identity.naming_id,
+        statuses.get(1).map(|s| s.1).unwrap_or(0),
+        baseline_ids.len(),
+        seed_path.display()
     ))
 }
 

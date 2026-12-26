@@ -124,6 +124,8 @@ fn main() {
                 apple_cmd::apple_2fa_request,
                 apple_cmd::apple_2fa_submit,
                 apple_cmd::apple_beacon_register,
+                apple_cmd::apple_recovery_devices,
+                apple_cmd::apple_beacon_register_live,
                 apple_cmd::apple_save_state,
                 apple_cmd::apple_logout,
                 generate_keys,
