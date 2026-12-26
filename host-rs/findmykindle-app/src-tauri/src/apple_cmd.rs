@@ -1,6 +1,6 @@
 //! Tauri command bindings for native Rust `apple-core` session management.
 
-use findmykindle_core::apple::cloudkit::client::{ClientIdentity, CloudKitClient};
+use findmykindle_core::apple::cloudkit::client::CloudKitClient;
 use findmykindle_core::apple::cloudkit::pcs::{unwrap_protection, ObjectSignature, ShareProtection};
 use findmykindle_core::apple::cloudkit::CloudKitApi;
 use findmykindle_core::apple::keychain::escrow::EscrowRecord;
@@ -10,7 +10,7 @@ use findmykindle_core::apple::session::{zeroize_password, OpenFinderSession};
 use findmykindle_core::beacon_store::select_zone_signing_key;
 use findmykindle_core::cloudkit_save::{
     build_record_save_url, prepare_registration, send_record_save_create_only,
-    verify_registration_readback,
+    verify_registration_readback, CloudKitRequestMeta,
 };
 use findmykindle_core::coreadi_anisette::{
     check_local_setup, default_app_data_dir, open_session_with_coreadi, provision_and_save_machine,
@@ -520,6 +520,7 @@ pub async fn apple_beacon_register_live(
         &[signing_pub],
         Some(&signing_key),
         &baseline_ids,
+        Some(&info.user_id),
     )
     .map_err(|e| e.to_string())?;
 
@@ -527,8 +528,9 @@ pub async fn apple_beacon_register_live(
         .service_token("cloudKitToken")
         .await
         .ok_or_else(|| "Missing cloudKitToken; sign in again.".to_string())?;
-    let ck_client_info = ClientIdentity::parse(&account.device().identity.client_info(bundles::XCODE))
-        .cloud_kit_client_info();
+    let raw_client_info = account.device().identity.client_info(bundles::XCODE);
+    let device_uuid = account.device().cloud_kit_device_uuid.clone();
+    let device_serial = account.device().serial.clone();
     let ani_headers = account.anisette_headers().await.map_err(|e| e.to_string())?;
 
     let journal_path = app_dir.join("registration.json");
@@ -538,14 +540,21 @@ pub async fn apple_beacon_register_live(
     )
     .map_err(|e| e.to_string())?;
 
+    let meta = CloudKitRequestMeta {
+        user_id: &info.user_id,
+        device_uuid: &device_uuid,
+        raw_client_info: &raw_client_info,
+        serial: device_serial.as_deref(),
+        cloudkit_token: &ck_token,
+        anisette_headers: &ani_headers,
+    };
+
     let statuses = send_record_save_create_only(
         gateway,
-        &info.user_id,
-        &ck_token,
-        &ck_client_info,
-        &ani_headers,
+        &meta,
         zone_tag,
         &mut prepared,
+        Some(&journal_path),
     )
     .await
     .map_err(|e| e.to_string())?;

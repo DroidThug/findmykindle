@@ -13,14 +13,23 @@
 //! - `RecordSaveRequest.zone_protection_info_tag = 7` (optional string)
 //! - `RecordSaveRequest.record_protection_info_tag = 8` (optional string; omitted for CREATE)
 
-use p256::{PublicKey as P256PublicKey, SecretKey as P256SecretKey};
+use std::path::Path;
 
+use p256::{PublicKey as P256PublicKey, SecretKey as P256SecretKey};
+use rand_core::{OsRng, RngCore};
+
+use crate::apple::cloudkit::client::{check_result, decode_delimited, ClientIdentity};
 use crate::beacon_store::{
-    assert_no_baseline_collision, create_protection, digest_bytes, encode_cloudkit_record,
+    assert_no_baseline_collision, create_protection, digest_bytes, encode_cloudkit_record_in_zone,
     encrypt_master_fields, encrypt_naming_fields, identity_to_seed, make_beacon_identity,
     BeaconIdentity, BeaconStoreError, RegistrationJournal,
 };
 use crate::seed::SeedRecord;
+
+const CK_LIBRARY_NAME: &str = "com.apple.cloudkit.CloudKitDaemon";
+const CK_LIBRARY_VERSION: &str = "1970";
+const CK_MMCS_PROTOCOL_VERSION: &str = "5.0";
+const CK_DEVICE_ASSIGNED_NAME: &str = "FindMy.py";
 
 /// `RequestOperation` field number and `Operation.type` for `recordSave`.
 pub const OPERATION_RECORD_SAVE: i32 = 210;
@@ -59,9 +68,16 @@ pub fn prepare_registration(
     zone_recipients: &[P256PublicKey],
     signing_key: Option<&P256SecretKey>,
     baseline_ids: &[String],
+    zone_owner_user_id: Option<&str>,
 ) -> Result<PreparedRegistration, BeaconStoreError> {
     let identity = make_beacon_identity(name, emoji, paired_at_unix);
-    prepare_registration_for_identity(identity, zone_recipients, signing_key, baseline_ids)
+    prepare_registration_for_identity(
+        identity,
+        zone_recipients,
+        signing_key,
+        baseline_ids,
+        zone_owner_user_id,
+    )
 }
 
 /// Prepare a registration bundle for an already constructed [`BeaconIdentity`].
@@ -72,6 +88,7 @@ pub fn prepare_registration_for_identity(
     zone_recipients: &[P256PublicKey],
     signing_key: Option<&P256SecretKey>,
     baseline_ids: &[String],
+    zone_owner_user_id: Option<&str>,
 ) -> Result<PreparedRegistration, BeaconStoreError> {
     assert_no_baseline_collision(&identity, baseline_ids)?;
 
@@ -81,17 +98,19 @@ pub fn prepare_registration_for_identity(
     let master_fields = encrypt_master_fields(&identity, &master_protection.master_key)?;
     let naming_fields = encrypt_naming_fields(&identity, &naming_protection.master_key)?;
 
-    let master_record_bytes = encode_cloudkit_record(
+    let master_record_bytes = encode_cloudkit_record_in_zone(
         &identity.record_id,
         RECORD_TYPE_MASTER,
         &master_protection.der,
         &master_fields,
+        zone_owner_user_id,
     );
-    let naming_record_bytes = encode_cloudkit_record(
+    let naming_record_bytes = encode_cloudkit_record_in_zone(
         &identity.naming_id,
         RECORD_TYPE_NAMING,
         &naming_protection.der,
         &naming_fields,
+        zone_owner_user_id,
     );
 
     let journal = RegistrationJournal::new(
@@ -199,6 +218,9 @@ pub fn build_record_save_headers(
     cloudkit_token: &str,
     cloudkit_client_info: &str,
     anisette_headers: &std::collections::BTreeMap<String, String>,
+    operation_group_id: &str,
+    operation_id: &str,
+    request_uuid: &str,
 ) -> Vec<(String, String)> {
     let mut headers = vec![
         ("content-encoding".into(), "gzip".into()),
@@ -217,17 +239,134 @@ pub fn build_record_save_headers(
             crate::apple::cloudkit::constants::SEARCHPARTY_BUNDLE.into(),
         ),
         ("x-cloudkit-databasescope".into(), "PRIVATE".into()),
-        ("x-cloudkit-environment".into(), "PRODUCTION".into()),
+        ("x-cloudkit-environment".into(), "Production".into()),
+        ("x-cloudkit-duetpreclearedmode".into(), "None".into()),
+        ("x-apple-operation-group-id".into(), operation_group_id.into()),
+        ("x-apple-operation-id".into(), operation_id.into()),
+        ("x-apple-request-uuid".into(), request_uuid.into()),
+        ("x-apple-c2-metric-triggers".into(), "0".into()),
         ("x-mme-client-info".into(), cloudkit_client_info.into()),
         ("user-agent".into(), "CloudKit/1970 (19H384)".into()),
         ("accept".into(), "application/x-protobuf".into()),
         ("accept-encoding".into(), "gzip".into()),
+        ("accept-language".into(), "en-US,en;q=0.9".into()),
         ("cache-control".into(), "no-transform".into()),
     ];
     for (k, v) in anisette_headers {
         headers.push((k.clone(), v.clone()));
     }
     headers
+}
+
+/// Device metadata needed to construct a valid `RequestOperation.header` for CloudKit.
+#[derive(Debug, Clone)]
+pub struct CloudKitRequestMeta<'a> {
+    pub user_id: &'a str,
+    pub device_uuid: &'a str,
+    pub raw_client_info: &'a str,
+    pub serial: Option<&'a str>,
+    pub cloudkit_token: &'a str,
+    pub anisette_headers: &'a std::collections::BTreeMap<String, String>,
+}
+
+fn random_operation_id() -> String {
+    let mut b = [0u8; 16];
+    OsRng.fill_bytes(&mut b);
+    hex::encode_upper(b)
+}
+
+fn random_request_uuid() -> String {
+    let mut b = [0u8; 16];
+    OsRng.fill_bytes(&mut b);
+    b[6] = (b[6] & 0x0f) | 0x40;
+    b[8] = (b[8] & 0x3f) | 0x80;
+    format!(
+        "{:02X}{:02X}{:02X}{:02X}-{:02X}{:02X}-{:02X}{:02X}-{:02X}{:02X}-{:02X}{:02X}{:02X}{:02X}{:02X}{:02X}",
+        b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7],
+        b[8], b[9], b[10], b[11], b[12], b[13], b[14], b[15]
+    )
+}
+
+fn normalize_hardware_id(device_uuid: &str) -> Result<String, BeaconStoreError> {
+    let hex = device_uuid
+        .replace("urn:", "")
+        .replace("uuid:", "")
+        .trim_matches(|c| c == '{' || c == '}')
+        .replace('-', "");
+    if hex.len() != 32 || !hex.chars().all(|c| c.is_ascii_hexdigit()) {
+        return Err(BeaconStoreError::Crypto(
+            "CloudKit device_uuid is not a valid UUID; nothing was sent.".into(),
+        ));
+    }
+    Ok(hex.to_uppercase())
+}
+
+/// Wrap a serialized `RecordSaveRequest` inside a full CloudKit `RequestOperation`
+/// (`header` = 1, `request` = 2 with `type = 210`, `record_save_request` = 210).
+pub fn encode_record_save_operation(
+    record_save_request: &[u8],
+    device_uuid: &str,
+    raw_client_info: &str,
+    serial: Option<&str>,
+    operation_group_id: &str,
+    request_uuid: &str,
+) -> Result<Vec<u8>, BeaconStoreError> {
+    let identity = ClientIdentity::parse(raw_client_info);
+    let hardware_id = normalize_hardware_id(device_uuid)?;
+
+    let mut dev_ident = Vec::new();
+    pb_len_delim(1, device_uuid.to_uppercase().as_bytes(), &mut dev_ident);
+    pb_varint_field(2, 2, &mut dev_ident); // Identifier.Type.DEVICE = 2
+
+    let mut header = Vec::new();
+    pb_len_delim(
+        2,
+        crate::apple::cloudkit::constants::SEARCHPARTY_CONTAINER.as_bytes(),
+        &mut header,
+    );
+    pb_len_delim(
+        3,
+        crate::apple::cloudkit::constants::SEARCHPARTY_BUNDLE.as_bytes(),
+        &mut header,
+    );
+    pb_len_delim(7, &dev_ident, &mut header);
+    pb_len_delim(8, identity.os_version.as_bytes(), &mut header);
+    pb_len_delim(9, identity.model.as_bytes(), &mut header);
+    pb_len_delim(10, CK_LIBRARY_NAME.as_bytes(), &mut header);
+    pb_len_delim(11, CK_LIBRARY_VERSION.as_bytes(), &mut header);
+    pb_len_delim(18, CK_MMCS_PROTOCOL_VERSION.as_bytes(), &mut header);
+    pb_varint_field(19, 1, &mut header); // ContainerEnvironment.PRODUCTION = 1
+    pb_len_delim(21, CK_DEVICE_ASSIGNED_NAME.as_bytes(), &mut header);
+    pb_len_delim(22, hardware_id.as_bytes(), &mut header);
+    pb_varint_field(23, 1, &mut header); // Database.PRIVATE_DB = 1
+    pb_varint_field(25, 1, &mut header); // IsolationLevel.ZONE = 1
+    pb_len_delim(26, operation_group_id.as_bytes(), &mut header);
+    pb_varint_field(29, 0, &mut header);
+    if let Some(s) = serial.filter(|s| !s.is_empty()) {
+        pb_len_delim(33, s.as_bytes(), &mut header);
+    }
+    pb_varint_field(34, 0, &mut header);
+    pb_varint_field(35, 1, &mut header);
+
+    let mut op = Vec::new();
+    pb_len_delim(1, request_uuid.as_bytes(), &mut op);
+    pb_varint_field(2, OPERATION_RECORD_SAVE as u64, &mut op);
+    pb_varint_field(3, 0, &mut op); // synchronous_mode = false
+    pb_varint_field(4, 1, &mut op); // last = true
+
+    let mut req_op = Vec::with_capacity(header.len() + op.len() + record_save_request.len() + 16);
+    pb_len_delim(1, &header, &mut req_op);
+    pb_len_delim(2, &op, &mut req_op);
+    pb_len_delim(OPERATION_RECORD_SAVE as u64, record_save_request, &mut req_op);
+    Ok(req_op)
+}
+
+fn write_journal_best_effort(journal: &RegistrationJournal, path: Option<&Path>) {
+    if let Some(p) = path {
+        if let Ok(json) = serde_json::to_string_pretty(journal) {
+            let _ = std::fs::write(p, json);
+        }
+    }
 }
 
 /// Verify after `record_sync` readback that:
@@ -251,26 +390,19 @@ pub fn verify_registration_readback(
     Ok(())
 }
 
-/// Send a CREATE-only gzipped `RecordSaveRequest` over HTTPS to CloudKit.
+/// Send a CREATE-only gzipped `RequestOperation` (`recordSave`, field 210) over HTTPS to CloudKit.
 ///
-/// Marks `journal.creation_attempted` *before* transmitting each record ID so rollback guards
-/// always know which IDs may have been created remotely.
+/// Marks `journal.creation_attempted` and persists `journal_path` *before* transmitting each
+/// record ID, and decodes/validates CloudKit's `ResponseOperation.result` (even on HTTP 200).
 pub async fn send_record_save_create_only(
     database_gateway_url: &str,
-    user_id: &str,
-    cloudkit_token: &str,
-    cloudkit_client_info: &str,
-    anisette_headers: &std::collections::BTreeMap<String, String>,
+    meta: &CloudKitRequestMeta<'_>,
     zone_protection_info_tag: &str,
     prepared: &mut PreparedRegistration,
+    journal_path: Option<&Path>,
 ) -> Result<Vec<(String, u16)>, BeaconStoreError> {
     let url = build_record_save_url(database_gateway_url);
-    let hdr_pairs = build_record_save_headers(
-        user_id,
-        cloudkit_token,
-        cloudkit_client_info,
-        anisette_headers,
-    );
+    let ck_client_info = ClientIdentity::parse(meta.raw_client_info).cloud_kit_client_info();
 
     let client = reqwest::Client::builder()
         .https_only(true)
@@ -285,28 +417,106 @@ pub async fn send_record_save_create_only(
 
     let mut statuses = Vec::with_capacity(2);
     for (rec_id, rec_bytes) in items {
-        let op = encode_single_record_save_request(rec_bytes, zone_protection_info_tag);
-        let body = encode_delimited_gzip(&op)
+        let op_group = random_operation_id();
+        let op_id = random_operation_id();
+        let req_uuid = random_request_uuid();
+
+        let save_req = encode_single_record_save_request(rec_bytes, zone_protection_info_tag);
+        let req_op = encode_record_save_operation(
+            &save_req,
+            meta.device_uuid,
+            meta.raw_client_info,
+            meta.serial,
+            &op_group,
+            &req_uuid,
+        )?;
+        let body = encode_delimited_gzip(&req_op)
             .map_err(|e| BeaconStoreError::Crypto(format!("gzip framing error: {e}")))?;
+
+        let hdr_pairs = build_record_save_headers(
+            meta.user_id,
+            meta.cloudkit_token,
+            &ck_client_info,
+            meta.anisette_headers,
+            &op_group,
+            &op_id,
+            &req_uuid,
+        );
 
         if !prepared.journal.creation_attempted.iter().any(|id| id == rec_id) {
             prepared.journal.creation_attempted.push(rec_id.to_string());
         }
+        prepared.journal.status = "creation_in_progress".into();
+        write_journal_best_effort(&prepared.journal, journal_path);
 
         let mut req = client.post(&url).body(body);
         for (k, v) in &hdr_pairs {
             req = req.header(k.as_str(), v.as_str());
         }
-        let resp = req
-            .send()
-            .await
-            .map_err(|e| BeaconStoreError::Crypto(format!("record_save request failed: {e}")))?;
+        let resp = req.send().await.map_err(|e| {
+            prepared.journal.status = "cleanup_pending".into();
+            write_journal_best_effort(&prepared.journal, journal_path);
+            BeaconStoreError::Crypto(format!("record_save request failed: {e}"))
+        })?;
+
         let status = resp.status().as_u16();
+        let is_gzip = resp
+            .headers()
+            .get("Content-Encoding")
+            .and_then(|v| v.to_str().ok())
+            .map(|v| v.trim().eq_ignore_ascii_case("gzip"))
+            .unwrap_or(false);
+        let raw_bytes = resp.bytes().await.map_err(|e| {
+            prepared.journal.status = "cleanup_pending".into();
+            write_journal_best_effort(&prepared.journal, journal_path);
+            BeaconStoreError::Crypto(format!("record_save body read failed: {e}"))
+        })?;
+
         statuses.push((rec_id.to_string(), status));
         if !(200..300).contains(&status) {
-            return Err(BeaconStoreError::Crypto(format!(
-                "CloudKit record_save rejected {rec_id}: HTTP {status}"
-            )));
+            prepared.journal.status = "cleanup_pending".into();
+            write_journal_best_effort(&prepared.journal, journal_path);
+            let msg = match status {
+                401 => "CloudKit rejected the token (HTTP 401); sign in again.".to_string(),
+                429 => "CloudKit throttled record_save (HTTP 429).".to_string(),
+                500 if raw_bytes.iter().all(|b| b.is_ascii_whitespace()) => {
+                    "CloudKit returned empty HTTP 500 (protobuf schema mismatch).".to_string()
+                }
+                _ => format!("CloudKit record_save rejected {rec_id}: HTTP {status}"),
+            };
+            return Err(BeaconStoreError::Crypto(msg));
+        }
+
+        let decoded_body = if is_gzip {
+            use std::io::Read;
+            let mut dec = flate2::read::GzDecoder::new(raw_bytes.as_ref());
+            let mut out = Vec::new();
+            dec.read_to_end(&mut out).map_err(|e| {
+                prepared.journal.status = "cleanup_pending".into();
+                write_journal_best_effort(&prepared.journal, journal_path);
+                BeaconStoreError::Crypto(format!("record_save gzip decode failed: {e}"))
+            })?;
+            out
+        } else {
+            raw_bytes.to_vec()
+        };
+
+        let responses = decode_delimited(&decoded_body).map_err(|e| {
+            prepared.journal.status = "cleanup_pending".into();
+            write_journal_best_effort(&prepared.journal, journal_path);
+            BeaconStoreError::Crypto(format!("record_save response decode failed: {e}"))
+        })?;
+        let first = responses.first().ok_or_else(|| {
+            prepared.journal.status = "cleanup_pending".into();
+            write_journal_best_effort(&prepared.journal, journal_path);
+            BeaconStoreError::Crypto("CloudKit returned no operations in record_save response".into())
+        })?;
+        if let Some(result) = &first.result {
+            check_result(result).map_err(|e| {
+                prepared.journal.status = "cleanup_pending".into();
+                write_journal_best_effort(&prepared.journal, journal_path);
+                BeaconStoreError::Crypto(format!("CloudKit record_save error for {rec_id}: {e}"))
+            })?;
         }
     }
     Ok(statuses)
@@ -330,6 +540,7 @@ mod tests {
             &[zone_pub],
             Some(&zone_secret),
             &baseline,
+            Some("_owner123"),
         )
         .unwrap();
 
@@ -376,6 +587,7 @@ mod tests {
             &[zone_pub],
             Some(&zone_secret),
             &colliding_baseline,
+            Some("_owner123"),
         )
         .is_err());
 
@@ -408,10 +620,37 @@ mod tests {
         );
         let mut ani = std::collections::BTreeMap::new();
         ani.insert("X-Apple-I-MD".into(), "test-md".into());
-        let hdrs = build_record_save_headers("user-1", "ck-tok", "client-info", &ani);
+        let hdrs = build_record_save_headers(
+            "user-1",
+            "ck-tok",
+            "client-info",
+            &ani,
+            "OPGRP",
+            "OPID",
+            "REQ-UUID",
+        );
         assert!(hdrs.iter().any(|(k, v)| k == "content-encoding" && v == "gzip"));
         assert!(hdrs.iter().any(|(k, v)| k == "x-cloudkit-userid" && v == "user-1"));
+        assert!(hdrs.iter().any(|(k, v)| k == "x-apple-request-uuid" && v == "REQ-UUID"));
         assert!(hdrs.iter().any(|(k, v)| k == "X-Apple-I-MD" && v == "test-md"));
+
+        // Verify RequestOperation envelope includes header(1), request(2), record_save_request(210).
+        let save_req =
+            encode_single_record_save_request(&prepared.master_record_bytes, "zone-tag-1");
+        let req_op = encode_record_save_operation(
+            &save_req,
+            "11223344-5566-7788-99AA-BBCCDDEEFF00",
+            "<MacBookPro18,3> <Mac OS X;13.0;22A380> <com.apple.dt.Xcode/14.0>",
+            Some("FINDKINDLE01"),
+            "OPGRP",
+            "REQ-UUID",
+        )
+        .unwrap();
+        assert_eq!(req_op[0], 0x0a); // field 1 (header) length-delimited
+        assert!(req_op.windows(b"112233445566778899AABBCCDDEEFF00".len()).any(|w| w == b"112233445566778899AABBCCDDEEFF00"));
+        assert!(req_op.windows(b"FINDKINDLE01".len()).any(|w| w == b"FINDKINDLE01"));
+        assert!(req_op.windows(b"zone-tag-1".len()).any(|w| w == b"zone-tag-1"));
+        assert!(prepared.master_record_bytes.windows(b"_owner123".len()).any(|w| w == b"_owner123"));
 
         assert!(verify_registration_readback(&mut prepared.journal, &after).is_err());
         after.push(prepared.identity.naming_id.clone());

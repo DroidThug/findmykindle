@@ -480,24 +480,21 @@ fn encode_pb_varint(mut v: u64, out: &mut Vec<u8>) {
 }
 
 fn encode_ck_string(s: &str) -> Vec<u8> {
+    // Verified against FindMy.py cloudkit_pb2 EncryptedValue.string_value = field 6 (tag 0x32)
     let mut v = Vec::with_capacity(2 + s.len());
-    v.push(0x0a);
+    v.push(0x32);
     encode_pb_varint(s.len() as u64, &mut v);
     v.extend_from_slice(s.as_bytes());
     v
 }
 
 fn encode_ck_bytes(b: &[u8]) -> Vec<u8> {
-    // CloudKit EncryptedValue.bytes_value = field 2 (tag 0x12)
-    let mut v = Vec::with_capacity(2 + b.len());
-    v.push(0x12);
-    encode_pb_varint(b.len() as u64, &mut v);
-    v.extend_from_slice(b);
-    v
+    // Verified against FindMy.py build_plaintext(ENCRYPTED_BYTES_TYPE, b): raw bytes, no wrapper.
+    b.to_vec()
 }
 
 fn encode_ck_int64(n: i64) -> Vec<u8> {
-    // CloudKit EncryptedValue.int64_value = field 3 (tag 0x18)
+    // Verified against FindMy.py cloudkit_pb2 EncryptedValue.int64_value = field 3 (tag 0x18)
     let mut v = Vec::with_capacity(11);
     v.push(0x18);
     encode_pb_varint(n as u64, &mut v);
@@ -505,10 +502,11 @@ fn encode_ck_int64(n: i64) -> Vec<u8> {
 }
 
 fn encode_ck_date(unix_ts: i64) -> Vec<u8> {
-    // CloudKit EncryptedValue.date_value = field 6 (tag 0x32), nested Date.time = field 1 double (tag 0x09)
+    // Verified against FindMy.py cloudkit_pb2 EncryptedValue.date_value = field 5 (tag 0x2a),
+    // nested Date.time = field 1 double (tag 0x09).
     let secs = (unix_ts - APPLE_EPOCH_UNIX) as f64;
     let mut v = Vec::with_capacity(11);
-    v.push(0x32);
+    v.push(0x2a);
     v.push(9);
     v.push(0x09);
     v.extend_from_slice(&secs.to_le_bytes());
@@ -524,20 +522,21 @@ pub fn encrypt_master_fields(
     priv_blob.extend_from_slice(&id.public_uncompressed);
     priv_blob.extend_from_slice(&id.private_scalar);
 
-    // CloudKit ValueType tags: 1 = STRING, 2 = INT64, 4 = DATE, 5 = ENCRYPTED_BYTES
+    // Verified against FindMy.py cloudkit.constants.ValueType:
+    // 2 = DATE_TYPE, 3 = STRING_TYPE, 7 = INT64_TYPE, 20 = ENCRYPTED_BYTES_TYPE
     let specs: [(&str, i32, Vec<u8>); 12] = [
-        ("privateKey", 5, encode_ck_bytes(&priv_blob)),
-        ("publicKey", 5, encode_ck_bytes(&id.public_uncompressed)),
-        ("sharedSecret", 5, encode_ck_bytes(&id.skn)),
-        ("sharedSecret2", 5, encode_ck_bytes(&id.sks)),
-        ("pairingDate", 4, encode_ck_date(id.paired_at_unix)),
-        ("model", 1, encode_ck_string("Kindle")),
-        ("systemVersion", 1, encode_ck_string("1.0")),
-        ("vendorId", 2, encode_ck_int64(76)),
-        ("productId", 2, encode_ck_int64(21760)),
-        ("stableIdentifier", 1, encode_ck_string(&id.stable_identifier)),
-        ("isZeus", 2, encode_ck_int64(0)),
-        ("batteryLevel", 2, encode_ck_int64(100)),
+        ("privateKey", 20, encode_ck_bytes(&priv_blob)),
+        ("publicKey", 20, encode_ck_bytes(&id.public_uncompressed)),
+        ("sharedSecret", 20, encode_ck_bytes(&id.skn)),
+        ("sharedSecret2", 20, encode_ck_bytes(&id.sks)),
+        ("pairingDate", 2, encode_ck_date(id.paired_at_unix)),
+        ("model", 3, encode_ck_string("Kindle")),
+        ("systemVersion", 3, encode_ck_string("1.0")),
+        ("vendorId", 7, encode_ck_int64(76)),
+        ("productId", 7, encode_ck_int64(21760)),
+        ("stableIdentifier", 3, encode_ck_string(&id.stable_identifier)),
+        ("isZeus", 7, encode_ck_int64(0)),
+        ("batteryLevel", 7, encode_ck_int64(100)),
     ];
 
     let mut out = Vec::with_capacity(specs.len());
@@ -563,10 +562,10 @@ pub fn encrypt_naming_fields(
     master_key: &[u8; 16],
 ) -> Result<Vec<EncryptedRecordField>, BeaconStoreError> {
     let specs: [(&str, i32, Vec<u8>); 4] = [
-        ("name", 1, encode_ck_string(&id.name)),
-        ("emoji", 1, encode_ck_string(&id.emoji)),
-        ("associatedBeacon", 1, encode_ck_string(&id.record_id)),
-        ("roleId", 2, encode_ck_int64(999)),
+        ("name", 3, encode_ck_string(&id.name)),
+        ("emoji", 3, encode_ck_string(&id.emoji)),
+        ("associatedBeacon", 3, encode_ck_string(&id.record_id)),
+        ("roleId", 7, encode_ck_int64(999)),
     ];
     let mut out = Vec::with_capacity(specs.len());
     for (fname, value_type, pt) in specs {
@@ -613,6 +612,19 @@ pub fn encode_cloudkit_record(
     protection_info_der: &[u8],
     fields: &[EncryptedRecordField],
 ) -> Vec<u8> {
+    encode_cloudkit_record_in_zone(record_name, record_type, protection_info_der, fields, None)
+}
+
+/// Serialize a CloudKit `Record` in `BeaconStore`, including `value.type = RECORD_ZONE (6)`,
+/// `owner_identifier` (`cloudKitUserId`, `USER = 7`), and `environment = PRODUCTION (1)` when
+/// `zone_owner_user_id` is supplied (matching `records.py` / `zone_retrieve`).
+pub fn encode_cloudkit_record_in_zone(
+    record_name: &str,
+    record_type: &str,
+    protection_info_der: &[u8],
+    fields: &[EncryptedRecordField],
+    zone_owner_user_id: Option<&str>,
+) -> Vec<u8> {
     // Identifier { value: string (1), type: int (2) = 1 (RECORD) }
     let mut rec_val = Vec::new();
     pb_len_delim(1, record_name.as_bytes(), &mut rec_val);
@@ -620,8 +632,18 @@ pub fn encode_cloudkit_record(
 
     let mut zone_val = Vec::new();
     pb_len_delim(1, b"BeaconStore", &mut zone_val);
+    if zone_owner_user_id.is_some() {
+        pb_varint_field(2, 6, &mut zone_val); // Identifier.Type.RECORD_ZONE = 6
+    }
     let mut zone_id = Vec::new();
     pb_len_delim(1, &zone_val, &mut zone_id);
+    if let Some(owner) = zone_owner_user_id {
+        let mut owner_id = Vec::new();
+        pb_len_delim(1, owner.as_bytes(), &mut owner_id);
+        pb_varint_field(2, 7, &mut owner_id); // Identifier.Type.USER = 7
+        pb_len_delim(2, &owner_id, &mut zone_id);
+        pb_varint_field(3, 1, &mut zone_id); // ContainerEnvironment.PRODUCTION = 1
+    }
 
     let mut rec_id = Vec::new();
     pb_len_delim(1, &rec_val, &mut rec_id);
@@ -838,5 +860,24 @@ mod tests {
         assert!(pb.windows(b"BeaconStore".len()).any(|w| w == b"BeaconStore"));
         assert!(pb.windows(b"BeaconNamingRecord".len()).any(|w| w == b"BeaconNamingRecord"));
         assert!(pb.windows(id.naming_id.len()).any(|w| w == id.naming_id.as_bytes()));
+    }
+
+    #[test]
+    fn test_wire_bytes_match_findmy_py() {
+        assert_eq!(hex::encode(encode_ck_string("Kindle")), "32064b696e646c65");
+        assert_eq!(hex::encode(encode_ck_bytes(&[0xaa, 0xbb, 0xcc])), "aabbcc");
+        assert_eq!(hex::encode(encode_ck_int64(76)), "184c");
+        assert_eq!(hex::encode(encode_ck_date(1_798_243_200)), "2a0909000000809d6fc841");
+
+        let fields = [EncryptedRecordField {
+            name: "model".into(),
+            value_type: 3,
+            ciphertext: vec![0xde, 0xad],
+        }];
+        let pb = encode_cloudkit_record("REC1", "MasterBeaconRecord", &[0x61, 0x00], &fields);
+        assert_eq!(
+            hex::encode(pb),
+            "121b0a080a04524543311001120f0a0d0a0b426561636f6e53746f72651a140a124d6173746572426561636f6e5265636f72643a130a070a056d6f64656c120808031202dead68016a040a026100"
+        );
     }
 }
