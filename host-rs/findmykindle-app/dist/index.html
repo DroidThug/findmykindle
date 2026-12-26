@@ -5,240 +5,574 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>findmykindle</title>
   <style>
+    /* ── Design Tokens (Linear / Raycast / native macOS graphite) ─────────── */
     :root {
       color-scheme: dark;
-      --bg: #0c0e12;
-      --card: #151820;
-      --card-hover: #1b1f29;
-      --border: #252a36;
-      --text: #eef1f6;
-      --muted: #8c95a8;
-      --accent: #4f8cff;
-      --accent-soft: rgba(79, 140, 255, 0.14);
-      --ok: #34d399;
-      --ok-soft: rgba(52, 211, 153, 0.14);
-      --err: #f87171;
+
+      /* Surfaces */
+      --bg-app: #0e0f12;
+      --bg-chrome: #121316;
+      --bg-surface: #16181c;
+      --bg-elevated: #1b1d22;
+      --bg-hover: #21242b;
+      --bg-input: #0f1114;
+
+      /* Hairline borders */
+      --border: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.14);
+      --border-focus: #3b82f6;
+
+      /* Typography */
+      --text-primary: #eceef2;
+      --text-secondary: #98a0ad;
+      --text-tertiary: #676f7d;
+      --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", sans-serif;
+      --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
+
+      /* Semantic accents */
+      --accent: #3b82f6;
+      --accent-hover: #4b8df8;
+      --accent-soft: rgba(59, 130, 246, 0.13);
+      --accent-border: rgba(59, 130, 246, 0.45);
+      --ok: #30d158;
+      --ok-soft: rgba(48, 209, 88, 0.12);
+      --ok-border: rgba(48, 209, 88, 0.36);
+      --warn: #f5b942;
+      --warn-soft: rgba(245, 185, 66, 0.12);
+      --err: #ff6369;
+      --err-soft: rgba(255, 99, 105, 0.11);
+      --err-border: rgba(255, 99, 105, 0.38);
+
+      /* Radii & Spacing */
+      --r-xs: 5px;
+      --r-sm: 7px;
+      --r-md: 10px;
+      --r-lg: 12px;
+      --s-1: 4px;
+      --s-2: 8px;
+      --s-3: 12px;
+      --s-4: 16px;
+      --s-5: 20px;
+      --s-6: 24px;
     }
-    * { box-sizing: border-box; }
-    body {
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html, body {
       margin: 0;
-      padding: 28px 24px;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      min-height: 100vh;
+      padding: 0;
+      height: 100%;
     }
-    .shell { max-width: 680px; margin: 0 auto; }
-    .header {
+
+    body {
+      font-family: var(--font-sans);
+      background: var(--bg-app);
+      color: var(--text-primary);
+      font-size: 13px;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
       display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 18px;
-      gap: 12px;
-    }
-    .brand { display: flex; align-items: center; gap: 10px; }
-    .brand svg { display: block; flex-shrink: 0; }
-    .header h1 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
-    .header span.version-tag {
-      font-size: 12px;
-      color: var(--muted);
-      font-family: ui-monospace, "SF Mono", Menlo, monospace;
-      font-variant-numeric: tabular-nums;
+      flex-direction: column;
+      min-height: 100vh;
     }
 
     .mono,
     #host,
     #port,
-    #pairPin {
-      font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    #pairPin,
+    #apple-2fa-code,
+    .version-tag {
+      font-family: var(--font-mono);
       font-variant-numeric: tabular-nums;
     }
 
-    @keyframes stepSlideIn {
-      from {
-        opacity: 0;
-        transform: translateX(10px);
-      }
-      to {
-        opacity: 1;
-        transform: translateX(0);
-      }
+    .hidden { display: none !important; }
+
+    /* ── Focus Ring ────────────────────────────────────────────────────────── */
+    :focus-visible {
+      outline: 2px solid var(--border-focus);
+      outline-offset: 2px;
     }
-    .card.step-enter {
-      animation: stepSlideIn 150ms ease-out both;
+    input:focus-visible, select:focus-visible {
+      outline: none;
+      border-color: var(--border-focus);
+      box-shadow: 0 0 0 3px var(--accent-soft);
     }
 
-    /* Stepper */
-    .stepper { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 22px; }
-    .step-pill {
-      padding: 8px 10px;
-      border-radius: 10px;
+    /* ── App Chrome (Header + Segmented Stepper) ──────────────────────────── */
+    .app-chrome {
+      background: var(--bg-chrome);
+      border-bottom: 1px solid var(--border);
+      padding: 14px var(--s-6) 12px;
+      flex-shrink: 0;
+    }
+    .chrome-inner {
+      max-width: 720px;
+      margin: 0 auto;
+    }
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: var(--s-3);
+      margin-bottom: 12px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    .brand-logo {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      display: block;
+      border: 1px solid var(--border-strong);
+      flex-shrink: 0;
+    }
+    .brand-title {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: -0.015em;
+      color: var(--text-primary);
+    }
+    .version-tag {
+      font-size: 11px;
+      color: var(--text-tertiary);
+      background: var(--bg-elevated);
       border: 1px solid var(--border);
-      background: var(--card);
+      border-radius: var(--r-xs);
+      padding: 2px 7px;
+      white-space: nowrap;
+    }
+
+    /* Segmented Progress Indicator */
+    .stepper {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 4px;
+      padding: 3px;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+    }
+    .step-pill {
+      appearance: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      height: 30px;
+      padding: 0 10px;
+      border: 1px solid transparent;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--text-tertiary);
+      font-family: var(--font-sans);
       font-size: 12px;
       font-weight: 500;
-      color: var(--muted);
-      text-align: center;
       cursor: pointer;
-      user-select: none;
-      width: 100%;
+      transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+      box-shadow: none;
     }
-    .step-pill:hover { background: var(--card-hover); filter: none; }
-    .step-pill.active {
-      border-color: var(--accent);
-      background: var(--accent-soft);
-      color: var(--text);
+    .step-pill:hover {
+      color: var(--text-secondary);
+      background: rgba(255, 255, 255, 0.03);
+    }
+    .step-pill .step-num {
+      width: 16px;
+      height: 16px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
       font-weight: 600;
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      font-family: var(--font-mono);
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text-tertiary);
+      flex-shrink: 0;
     }
-    .step-pill.done { border-color: rgba(52, 211, 153, 0.45); color: var(--ok); }
+    .step-pill.active {
+      background: var(--bg-elevated);
+      border-color: var(--border-strong);
+      color: var(--text-primary);
+      font-weight: 600;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    }
+    .step-pill.active .step-num {
+      background: var(--accent);
+      color: #fff;
+    }
+    .step-pill.done {
+      color: var(--text-secondary);
+    }
+    .step-pill.done .step-num {
+      background: var(--ok-soft);
+      color: var(--ok);
+    }
 
-    .card {
-      background: var(--card);
+    /* ── Main Viewport ────────────────────────────────────────────────────── */
+    .main {
+      flex: 1;
+      padding: var(--s-5) var(--s-6) var(--s-6);
+      overflow-y: auto;
+    }
+    .shell {
+      max-width: 720px;
+      margin: 0 auto;
+    }
+
+    @keyframes stepSlideIn {
+      from { opacity: 0; transform: translateX(8px); }
+      to { opacity: 1; transform: translateX(0); }
+    }
+    .view.step-enter {
+      animation: stepSlideIn 150ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    .view-head {
+      margin-bottom: var(--s-4);
+    }
+    .view-head h2 {
+      margin: 0 0 4px;
+      font-size: 18px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      color: var(--text-primary);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .view-head p.desc {
+      margin: 0;
+      font-size: 13px;
+      color: var(--text-secondary);
+      line-height: 1.5;
+    }
+
+    /* Surface Card */
+    .surface {
+      background: var(--bg-surface);
       border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 22px;
-      margin-bottom: 14px;
+      border-radius: var(--r-lg);
+      padding: var(--s-4);
     }
-    .card h2 { margin: 0 0 6px; font-size: 17px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-    .card p.desc { margin: 0 0 18px; font-size: 13px; color: var(--muted); line-height: 1.5; }
+    .surface + .surface {
+      margin-top: var(--s-3);
+    }
+    .surface-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: var(--s-2);
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+    }
+    .surface-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+    .surface-note {
+      margin: 0 0 12px;
+      font-size: 12px;
+      color: var(--text-secondary);
+      line-height: 1.45;
+    }
 
-    /* Mode cards */
-    .modes { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-    .mode-card.selected {
-      border-color: var(--accent);
-      background: var(--accent-soft);
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    /* ── Mode Selection Cards (Step 1) ────────────────────────────────────── */
+    .modes {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: var(--s-3);
     }
     .mode-card {
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 16px;
-      background: #101319;
-      color: var(--text);
-      text-align: left;
-      font-weight: 400;
-      cursor: pointer;
-      transition: border-color 0.15s, background 0.15s;
-      width: 100%;
+      appearance: none;
       display: flex;
       flex-direction: column;
+      width: 100%;
       height: 100%;
+      padding: var(--s-4);
+      border: 1px solid var(--border);
+      border-radius: var(--r-lg);
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      text-align: left;
+      font-family: var(--font-sans);
+      cursor: pointer;
+      transition: background 120ms ease, border-color 120ms ease, transform 80ms ease;
+      box-shadow: none;
+    }
+    .mode-card:hover {
+      background: var(--bg-elevated);
+      border-color: var(--border-strong);
+    }
+    .mode-card:active {
+      transform: scale(0.992);
+    }
+    .mode-card.selected {
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    }
+    .mode-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--s-2);
+      margin-bottom: 10px;
+    }
+    .mode-icon-box {
+      width: 30px;
+      height: 30px;
+      border-radius: var(--r-sm);
+      border: 1px solid var(--border);
+      background: var(--bg-elevated);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-secondary);
+      flex-shrink: 0;
+    }
+    .mode-card.selected .mode-icon-box {
+      border-color: var(--accent-border);
+      background: rgba(59, 130, 246, 0.16);
+      color: #7ab0ff;
+    }
+    .mode-icon { width: 16px; height: 16px; display: block; }
+    .mode-radio {
+      width: 16px;
+      height: 16px;
+      border-radius: 999px;
+      border: 1.5px solid var(--border-strong);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .mode-card.selected .mode-radio {
+      border-color: var(--accent);
+      background: var(--accent);
+    }
+    .mode-card.selected .mode-radio::after {
+      content: "";
+      width: 6px;
+      height: 6px;
+      border-radius: 999px;
+      background: #fff;
     }
     .mode-title {
       font-size: 14px;
       font-weight: 600;
-      margin-bottom: 6px;
+      letter-spacing: -0.01em;
       display: flex;
       align-items: center;
       gap: 7px;
-      flex-wrap: wrap;
+      margin-bottom: 5px;
     }
-    .mode-icon {
-      width: 16px;
-      height: 16px;
-      flex-shrink: 0;
-      color: var(--muted);
-      transition: color 0.15s;
+    .mode-desc {
+      font-size: 12.5px;
+      color: var(--text-secondary);
+      line-height: 1.48;
+      margin-bottom: 14px;
     }
-    .mode-card.selected .mode-icon { color: var(--accent); }
+    .mode-desc b { color: var(--text-primary); font-weight: 500; }
     .mode-spec {
       margin-top: auto;
       padding-top: 10px;
-      border-top: 1px solid rgba(255, 255, 255, 0.06);
+      border-top: 1px solid var(--border);
       font-size: 11px;
-      color: var(--muted);
-      line-height: 1.4;
+      color: var(--text-tertiary);
       display: flex;
-      flex-direction: column;
-      gap: 2px;
+      align-items: center;
+      gap: 6px;
     }
-    .mode-desc { font-size: 12px; color: var(--muted); line-height: 1.45; margin-bottom: 12px; }
+
+    /* ── Badges ───────────────────────────────────────────────────────────── */
     .badge {
-      font-size: 10px;
-      padding: 2px 6px;
-      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 10.5px;
+      font-weight: 500;
+      padding: 2px 7px;
+      border-radius: var(--r-xs);
       background: var(--ok-soft);
       color: var(--ok);
-      font-weight: 600;
+      border: 1px solid rgba(48, 209, 88, 0.22);
+      white-space: nowrap;
     }
-    .badge.warn { background: rgba(251, 191, 36, 0.14); color: #fbbf24; }
-    .badge.err { background: rgba(248, 113, 113, 0.14); color: var(--err); }
-    .badge.info { background: var(--accent-soft); color: #a8c7ff; }
-    .badge.muted { background: #232834; color: var(--muted); }
+    .badge.warn {
+      background: var(--warn-soft);
+      color: var(--warn);
+      border-color: rgba(245, 185, 66, 0.22);
+    }
+    .badge.err {
+      background: var(--err-soft);
+      color: var(--err);
+      border-color: rgba(255, 99, 105, 0.25);
+    }
+    .badge.muted {
+      background: var(--bg-elevated);
+      color: var(--text-secondary);
+      border-color: var(--border);
+    }
 
-    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
-    label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--muted); }
+    /* ── Form Controls ────────────────────────────────────────────────────── */
+    .grid2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    label {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-secondary);
+    }
     input, select {
-      background: #0b0d11;
-      color: var(--text);
+      height: 34px;
+      background: var(--bg-input);
+      color: var(--text-primary);
       border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 9px 11px;
+      border-radius: var(--r-sm);
+      padding: 0 10px;
       font-size: 13px;
-      outline: none;
+      font-family: var(--font-sans);
+      transition: border-color 120ms ease, box-shadow 120ms ease;
     }
-    input::placeholder { color: #5b6476; }
-    input:focus, select:focus { border-color: var(--accent); }
+    input:hover, select:hover {
+      border-color: var(--border-strong);
+    }
+    input::placeholder {
+      color: var(--text-tertiary);
+    }
+    .inline-row {
+      display: flex;
+      gap: 8px;
+      align-items: flex-end;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+    }
+    .inline-row label { flex: 1; min-width: 150px; }
 
-    :focus-visible {
-      outline: 2px solid var(--accent);
-      outline-offset: 2px;
+    /* ── Buttons ──────────────────────────────────────────────────────────── */
+    .btn {
+      appearance: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      height: 34px;
+      padding: 0 14px;
+      border: 1px solid transparent;
+      border-radius: var(--r-sm);
+      background: var(--accent);
+      color: #fff;
+      font-family: var(--font-sans);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+      transition: background 120ms ease, border-color 120ms ease, opacity 120ms ease, transform 80ms ease;
     }
+    .btn:hover:not(:disabled) { background: var(--accent-hover); }
+    .btn:active:not(:disabled) { transform: scale(0.988); }
+    .btn.secondary {
+      background: var(--bg-elevated);
+      border-color: var(--border-strong);
+      color: var(--text-primary);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+    }
+    .btn.secondary:hover:not(:disabled) { background: var(--bg-hover); }
+    .btn.ghost {
+      background: transparent;
+      border-color: transparent;
+      color: var(--text-secondary);
+      padding: 0 10px;
+      box-shadow: none;
+    }
+    .btn.ghost:hover:not(:disabled) {
+      color: var(--text-primary);
+      background: rgba(255, 255, 255, 0.04);
+    }
+    .btn.sm { height: 30px; padding: 0 11px; font-size: 12px; }
+    .btn.xs { height: 24px; padding: 0 8px; font-size: 11px; border-radius: var(--r-xs); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
 
-    .subpanel {
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 14px;
-      background: #101319;
-      margin-bottom: 14px;
-    }
-    .subpanel-head {
+    .btn-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+    /* Footer Action Bar */
+    .actions {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      gap: 8px;
-      margin-bottom: 10px;
-      flex-wrap: wrap;
+      margin-top: var(--s-5);
+      padding-top: var(--s-4);
+      border-top: 1px solid var(--border);
+      gap: 10px;
     }
-    .subpanel-title { font-size: 13px; font-weight: 600; color: var(--text); }
-    .subpanel-note { font-size: 12px; color: var(--muted); margin: 0 0 10px; line-height: 1.45; }
-    .inline-row { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 10px; }
-    .inline-row label { flex: 1; min-width: 160px; }
-    button.sm { padding: 7px 11px; font-size: 12px; }
+    .actions-hint {
+      font-size: 11px;
+      color: var(--text-tertiary);
+    }
+    .kbd {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      padding: 1px 5px;
+      border-radius: 4px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-elevated);
+      color: var(--text-secondary);
+    }
 
-    details { margin-top: 12px; }
-    summary { font-size: 12px; color: var(--muted); cursor: pointer; user-select: none; margin-bottom: 8px; }
-
-    .actions { display: flex; justify-content: space-between; align-items: center; margin-top: 18px; gap: 10px; }
-    .btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
-    button {
-      background: var(--accent);
-      color: #fff;
-      border: 0;
-      border-radius: 8px;
-      padding: 9px 16px;
-      font-size: 13px;
-      font-weight: 600;
+    /* ── Disclosure / Details ─────────────────────────────────────────────── */
+    details.disclosure {
+      margin-top: 12px;
+      border: 1px solid var(--border);
+      border-radius: var(--r-md);
+      background: var(--bg-input);
+    }
+    details.disclosure > summary {
+      list-style: none;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 9px 12px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-secondary);
       cursor: pointer;
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      user-select: none;
     }
-    button:hover { filter: brightness(1.1); }
-    button.secondary { background: #232834; color: var(--text); box-shadow: none; }
-    button.ghost { background: transparent; color: var(--muted); padding: 9px 10px; box-shadow: none; }
-    button:disabled { opacity: 0.45; cursor: not-allowed; }
-    button.mode-card:hover { background: var(--card-hover); filter: none; }
-    button.mode-card { box-shadow: none; }
-    button.mode-card.selected { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08); }
-    button.step-pill { box-shadow: none; }
-    button.step-pill.active { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08); }
+    details.disclosure > summary::-webkit-details-marker { display: none; }
+    details.disclosure > summary::before {
+      content: "›";
+      font-size: 14px;
+      line-height: 1;
+      color: var(--text-tertiary);
+      transition: transform 140ms ease;
+    }
+    details.disclosure[open] > summary::before { transform: rotate(90deg); }
+    details.disclosure[open] > summary { border-bottom: 1px solid var(--border); color: var(--text-primary); }
+    .disclosure-body { padding: 12px; }
 
+    /* ── Key Confirmation Row ─────────────────────────────────────────────── */
     .confirm-row {
       margin-top: 12px;
-      padding: 10px 12px;
-      border-radius: 10px;
-      border: 1px solid rgba(52, 211, 153, 0.35);
-      background: rgba(52, 211, 153, 0.06);
+      padding: 9px 12px;
+      border-radius: var(--r-md);
+      border: 1px solid var(--ok-border);
+      background: var(--ok-soft);
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -251,31 +585,58 @@
       gap: 8px;
       min-width: 0;
       flex: 1;
-      font-size: 12px;
       color: var(--ok);
+      font-size: 12px;
+      font-weight: 500;
     }
     .confirm-label {
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
-      color: var(--text);
+      color: var(--text-primary);
       font-size: 12px;
     }
 
-    .helper-hint {
-      margin: -8px 0 14px;
-      font-size: 12px;
-      color: var(--muted);
+    /* ── Status Banner & Technical Log ────────────────────────────────────── */
+    .status-wrap {
+      position: relative;
+      margin-top: 12px;
     }
-    .helper-hint b { color: var(--text); font-weight: 600; }
+    .status-box {
+      padding: 10px 64px 10px 12px;
+      border-radius: var(--r-md);
+      border: 1px solid var(--border);
+      background: var(--bg-input);
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      line-height: 1.5;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      max-height: 160px;
+      overflow-y: auto;
+      color: var(--text-secondary);
+    }
+    .status-box.ok { border-color: var(--ok-border); background: var(--ok-soft); color: var(--ok); }
+    .status-box.err { border-color: var(--err-border); background: var(--err-soft); color: var(--err); }
+    .copy-btn { position: absolute; top: 7px; right: 7px; }
 
-    .ip-scan-wrap {
+    /* ── Step 3: Kindle Pairing ───────────────────────────────────────────── */
+    .helper-bar {
       display: flex;
-      gap: 6px;
-      align-items: stretch;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 11px;
+      margin-bottom: 14px;
+      border-radius: var(--r-sm);
+      border: 1px solid var(--border);
+      background: var(--bg-input);
+      font-size: 12px;
+      color: var(--text-secondary);
     }
+    .helper-bar b { color: var(--text-primary); font-weight: 500; }
+    .ip-scan-wrap { display: flex; gap: 6px; align-items: center; }
     .ip-scan-wrap input { flex: 1; min-width: 0; }
-    .ip-scan-wrap button { white-space: nowrap; flex-shrink: 0; }
+    .ip-scan-wrap .btn { flex-shrink: 0; height: 34px; }
 
     .scan-results {
       margin: -4px 0 12px;
@@ -284,405 +645,470 @@
       gap: 6px;
       flex-wrap: wrap;
       font-size: 12px;
-      color: var(--muted);
+      color: var(--text-secondary);
     }
     .ip-chip {
-      padding: 4px 10px;
+      appearance: none;
+      height: 26px;
+      padding: 0 10px;
       border-radius: 999px;
-      border: 1px solid var(--border);
-      background: #101319;
-      color: var(--text);
-      font-size: 12px;
-      font-weight: 500;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-elevated);
+      color: var(--text-primary);
+      font-family: var(--font-mono);
+      font-size: 11.5px;
       cursor: pointer;
     }
-    .ip-chip:hover { border-color: var(--accent); background: var(--accent-soft); filter: none; }
+    .ip-chip:hover { border-color: var(--accent-border); background: var(--accent-soft); }
 
     .pair-progress {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
-      gap: 8px;
-      margin-top: 14px;
+      gap: 6px;
+      margin-top: 12px;
     }
     .pair-step {
-      padding: 8px 10px;
-      border-radius: 8px;
+      padding: 7px 10px;
+      border-radius: var(--r-sm);
       border: 1px solid var(--border);
-      background: #101319;
+      background: var(--bg-input);
       font-size: 12px;
-      color: var(--muted);
+      color: var(--text-tertiary);
       display: flex;
       align-items: center;
-      gap: 6px;
+      gap: 7px;
     }
     .pair-step .dot {
-      width: 7px;
-      height: 7px;
+      width: 6px;
+      height: 6px;
       border-radius: 999px;
-      background: #3b4254;
+      background: var(--text-tertiary);
       flex-shrink: 0;
     }
-    .pair-step.active {
-      border-color: var(--accent);
-      background: var(--accent-soft);
-      color: var(--text);
-      font-weight: 500;
-    }
+    .pair-step.active { border-color: var(--accent-border); background: var(--accent-soft); color: var(--text-primary); }
     .pair-step.active .dot { background: var(--accent); }
-    .pair-step.done {
-      border-color: rgba(52, 211, 153, 0.4);
-      color: var(--ok);
-    }
+    .pair-step.done { border-color: var(--ok-border); color: var(--ok); }
     .pair-step.done .dot { background: var(--ok); }
-    .pair-step.err {
-      border-color: rgba(248, 113, 113, 0.45);
-      color: var(--err);
-    }
+    .pair-step.err { border-color: var(--err-border); color: var(--err); }
     .pair-step.err .dot { background: var(--err); }
+
+    /* ── Step 4: Summary & Success ────────────────────────────────────────── */
+    .success-hero {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: var(--s-4);
+    }
+    .success-mark {
+      width: 34px;
+      height: 34px;
+      border-radius: 999px;
+      background: var(--ok-soft);
+      border: 1px solid var(--ok-border);
+      color: var(--ok);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .success-hero h2 { margin: 0 0 2px; font-size: 18px; font-weight: 600; letter-spacing: -0.02em; }
+    .success-hero p { margin: 0; font-size: 13px; color: var(--text-secondary); }
 
     .summary-strip {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
-      gap: 8px;
-      margin-bottom: 16px;
-      padding: 10px 12px;
-      border-radius: 10px;
+      gap: 1px;
+      margin-bottom: var(--s-4);
+      border-radius: var(--r-md);
       border: 1px solid var(--border);
-      background: #101319;
+      background: var(--border);
+      overflow: hidden;
     }
-    .summary-item { min-width: 0; }
+    .summary-item {
+      padding: 10px 12px;
+      background: var(--bg-surface);
+      min-width: 0;
+    }
     .summary-key {
       font-size: 10px;
+      font-weight: 600;
       text-transform: uppercase;
-      letter-spacing: 0.05em;
-      color: var(--muted);
-      margin-bottom: 2px;
+      letter-spacing: 0.06em;
+      color: var(--text-tertiary);
+      margin-bottom: 3px;
     }
     .summary-val {
       font-size: 12px;
-      color: var(--text);
+      color: var(--text-primary);
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
 
-    .status-wrap {
-      position: relative;
-      margin-top: 14px;
+    .checklist {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      display: grid;
+      gap: 6px;
     }
-    .status-box {
-      padding: 12px 68px 12px 14px;
-      border-radius: 10px;
-      border: 1px solid var(--border);
-      background: #0b0d11;
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 12px;
-      line-height: 1.5;
-      white-space: pre-wrap;
-      overflow-wrap: anywhere;
-      max-height: 220px;
-      overflow-y: auto;
-      color: var(--muted);
-    }
-    .status-box.ok { border-color: rgba(52, 211, 153, 0.4); color: var(--ok); }
-    .status-box.err { border-color: rgba(248, 113, 113, 0.45); color: var(--err); }
-    .copy-btn {
-      position: absolute;
-      top: 8px;
-      right: 8px;
-      padding: 4px 8px;
-      font-size: 11px;
-    }
-
-    .hidden { display: none; }
-    .checklist { list-style: none; padding: 0; margin: 0 0 14px; display: grid; gap: 8px; }
     .checklist li {
       padding: 10px 12px;
-      border-radius: 8px;
+      border-radius: var(--r-sm);
       border: 1px solid var(--border);
-      background: #101319;
-      font-size: 13px;
+      background: var(--bg-surface);
+      font-size: 12.5px;
+      color: var(--text-secondary);
+      display: flex;
+      align-items: center;
+      gap: 8px;
     }
-    .checklist li.done {
-      border-color: rgba(52, 211, 153, 0.4);
-      color: var(--ok);
-    }
+    .checklist li b { color: var(--text-primary); font-weight: 500; }
+    .checklist li.done { border-color: var(--ok-border); background: var(--ok-soft); color: var(--ok); }
 
-    @media (max-width: 600px) {
-      body { padding: 18px 14px; }
-      .stepper { grid-template-columns: repeat(2, 1fr); }
-      .modes, .grid2, .pair-progress, .summary-strip { grid-template-columns: 1fr; }
-      .header { flex-direction: column; align-items: flex-start; gap: 4px; }
-    }
+    /* ── Startup Splash ───────────────────────────────────────────────────── */
     #splash-overlay {
       position: fixed;
       inset: 0;
       z-index: 9999;
-      background: #071b40 url("banner.jpg") center / cover no-repeat;
+      background: #071b40;
+      overflow: hidden;
       display: flex;
-      flex-direction: column;
-      justify-content: flex-end;
+      align-items: flex-end;
       padding: 28px 32px;
       cursor: pointer;
-      transition: opacity 350ms ease;
+      transition: opacity 320ms ease;
+    }
+    #splash-overlay img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
     }
     #splash-overlay::after {
       content: "";
       position: absolute;
       inset: 0;
-      background: linear-gradient(to top, rgba(7, 10, 16, 0.72), transparent 55%);
+      background: linear-gradient(to top, rgba(7, 10, 16, 0.72), transparent 52%);
       pointer-events: none;
     }
-    #splash-overlay .splash-meta {
-      position: relative;
-      z-index: 1;
-    }
-    #splash-overlay .splash-title {
-      font-size: 26px;
-      font-weight: 700;
-      letter-spacing: -0.02em;
-      color: #eef1f6;
-    }
-    #splash-overlay .splash-sub {
-      font-size: 12px;
-      color: rgba(238, 241, 246, 0.75);
-      margin-top: 2px;
-      font-family: ui-monospace, "SF Mono", Menlo, monospace;
-      font-variant-numeric: tabular-nums;
-    }
-    #splash-overlay.fade-out {
-      opacity: 0;
-      pointer-events: none;
+    .splash-meta { position: relative; z-index: 1; }
+    .splash-title { font-size: 22px; font-weight: 600; letter-spacing: -0.02em; color: #eceef2; }
+    .splash-sub { font-size: 11px; color: rgba(236, 238, 242, 0.72); font-family: var(--font-mono); margin-top: 2px; }
+    #splash-overlay.fade-out { opacity: 0; pointer-events: none; }
+
+    /* ── Responsive ───────────────────────────────────────────────────────── */
+    @media (max-width: 640px) {
+      .app-chrome { padding: 12px var(--s-4) 10px; }
+      .main { padding: var(--s-4); }
+      .stepper { grid-template-columns: repeat(2, 1fr); }
+      .modes, .grid2, .pair-progress, .summary-strip { grid-template-columns: 1fr; }
+      .actions-hint { display: none; }
     }
   </style>
 </head>
 <body>
   <div id="splash-overlay" aria-label="Loading findmykindle">
+    <img src="banner.jpg" alt="" />
     <div class="splash-meta">
       <div class="splash-title">findmykindle</div>
       <div class="splash-sub">v0.1.0</div>
     </div>
   </div>
-  <div class="shell">
-    <div class="header">
-      <div class="brand">
-        <img src="logo.png" width="32" height="32" alt="findmykindle" style="border-radius: 8px; display: block;" />
-        <h1>findmykindle</h1>
+
+  <header class="app-chrome">
+    <div class="chrome-inner">
+      <div class="header">
+        <div class="brand">
+          <img class="brand-logo" src="logo.png" alt="findmykindle" />
+          <h1 class="brand-title">findmykindle</h1>
+        </div>
+        <span class="version-tag">v0.1.0</span>
       </div>
-      <span class="version-tag">Setup Wizard · v0.1.0</span>
-    </div>
 
-    <div class="stepper" role="navigation" aria-label="Setup steps">
-      <button type="button" class="step-pill active" id="pill-1" aria-current="step" data-onclick="goStep(1)">1. Mode</button>
-      <button type="button" class="step-pill" id="pill-2" data-onclick="goStep(2)">2. Keys</button>
-      <button type="button" class="step-pill" id="pill-3" data-onclick="goStep(3)">3. Kindle</button>
-      <button type="button" class="step-pill" id="pill-4" data-onclick="goStep(4)">4. Ready</button>
-    </div>
-
-    <!-- Step 1: Mode -->
-    <div class="card" id="step-1">
-      <h2>Choose how you want to track your Kindle</h2>
-      <p class="desc">Both modes broadcast a Bluetooth beacon from your Kindle with live battery reporting.</p>
-      <div class="modes">
-        <button type="button" class="mode-card selected" id="mode-oh" aria-pressed="true" data-onclick="selectMode('oh')">
-          <div class="mode-title">
-            <svg class="mode-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <circle cx="12" cy="12" r="9"></circle>
-              <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon>
-            </svg>
-            OpenHaystack <span class="badge">Recommended</span>
-          </div>
-          <div class="mode-desc">Create a private tracking key on this computer and view your Kindle in <b>OpenTagViewer</b> (Android) or <b>go-haystack</b>.</div>
-          <div class="mode-spec">
-            <span>No Apple ID · Android / Desktop viewer</span>
-          </div>
+      <nav class="stepper" aria-label="Setup steps">
+        <button type="button" class="step-pill active" id="pill-1" aria-current="step" data-onclick="goStep(1)">
+          <span class="step-num">1</span> Mode
         </button>
-        <button type="button" class="mode-card" id="mode-bs" aria-pressed="false" data-onclick="selectMode('bs')">
-          <div class="mode-title">
-            <svg class="mode-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 1 1 13 0c0 5.4-6.5 11-6.5 11z"></path>
-              <circle cx="12" cy="10" r="2.2"></circle>
-            </svg>
-            Apple Find My <span class="badge warn">Optional</span>
-          </div>
-          <div class="mode-desc">Sign in with your Apple ID so your Kindle can be tracked directly inside Apple's native Find My app.</div>
-          <div class="mode-spec">
-            <span>Requires Apple ID · Native iOS / macOS Find My</span>
-          </div>
+        <button type="button" class="step-pill" id="pill-2" data-onclick="goStep(2)">
+          <span class="step-num">2</span> Keys
         </button>
-      </div>
-      <div class="actions">
-        <span></span>
-        <button type="button" data-onclick="goStep(2)">Continue →</button>
-      </div>
+        <button type="button" class="step-pill" id="pill-3" data-onclick="goStep(3)">
+          <span class="step-num">3</span> Kindle
+        </button>
+        <button type="button" class="step-pill" id="pill-4" data-onclick="goStep(4)">
+          <span class="step-num">4</span> Ready
+        </button>
+      </nav>
     </div>
+  </header>
 
-    <!-- Step 2: Keys -->
-    <div class="card hidden" id="step-2">
-      <div id="keys-oh">
-        <h2>Generate your tracking keys</h2>
-        <p class="desc">Creates a private key file for your viewer app and a matching beacon key for your Kindle. Everything stays on this computer.</p>
-        <button type="button" data-onclick="genKeys(this)">Generate Tracking Keys</button>
-        <details>
-          <summary>Advanced: output directory</summary>
-          <label>Output directory (writes <code>kindle.keys</code> and <code>haystack.key</code>)<input id="keyOut" value="." /></label>
-        </details>
-      </div>
+  <main class="main">
+    <div class="shell">
 
-      <div id="keys-bs" class="hidden">
-        <h2>Apple Find My <span class="badge muted" id="apple-feature-badge">Checking…</span></h2>
-        <p class="desc" id="apple-backend-msg">Checking Apple Find My availability…</p>
+      <!-- Step 1: Mode -->
+      <section class="view" id="step-1">
+        <div class="view-head">
+          <h2>Choose tracking mode</h2>
+          <p class="desc">Both options broadcast a low-power Bluetooth beacon from your Kindle with live battery reporting.</p>
+        </div>
 
-        <div id="apple-session-panel" class="subpanel hidden">
-          <div class="subpanel-head">
-            <span class="subpanel-title">Apple Sign In</span>
-            <span class="badge muted" id="apple-session-badge">Signed out</span>
-          </div>
-          <p class="subpanel-note" id="apple-setup-status">Checking local sign-in setup…</p>
-          <div class="grid2">
-            <label>Apple ID email<input id="apple-email" type="email" autocomplete="username" placeholder="you@icloud.com" /></label>
-            <label>Password<input id="apple-password" type="password" autocomplete="current-password" /></label>
-          </div>
-          <div class="btn-row">
-            <button type="button" id="btn-apple-login" class="sm" data-onclick="appleLogin(this)">Sign In</button>
-            <button type="button" id="btn-apple-prepare" class="sm hidden" data-onclick="applePrepareAll(this)">Prepare Apple Find My</button>
-            <button type="button" id="btn-apple-check" class="secondary sm hidden" data-onclick="appleRegisterBeacon(this)">Check Find My Readiness</button>
-            <button type="button" id="btn-apple-refresh" class="secondary sm hidden" data-onclick="appleRefreshState(false, this)">Refresh State</button>
-            <button type="button" id="btn-apple-save" class="secondary sm hidden" data-onclick="appleSaveState(this)">Save Session</button>
-            <button type="button" id="btn-apple-logout" class="ghost sm hidden" data-onclick="appleLogout(this)">Log Out</button>
-          </div>
-          <details id="apple-2fa-details">
-            <summary>Two-factor authentication (2FA)</summary>
-            <div class="inline-row">
-              <button type="button" class="secondary sm" data-onclick="appleLoad2faMethods(this)">Load 2FA Methods</button>
-              <label>Method
-                <select id="apple-2fa-method">
-                  <option value="">Load methods first…</option>
-                </select>
-              </label>
-              <button type="button" class="secondary sm" data-onclick="appleSend2faCode(this)">Send Code</button>
+        <div class="modes">
+          <button type="button" class="mode-card selected" id="mode-oh" aria-pressed="true" data-onclick="selectMode('oh')">
+            <div class="mode-top">
+              <span class="mode-icon-box" aria-hidden="true">
+                <svg class="mode-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="9"></circle>
+                  <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon>
+                </svg>
+              </span>
+              <span class="mode-radio" aria-hidden="true"></span>
             </div>
-            <div class="inline-row">
-              <label>Verification code
-                <input id="apple-2fa-code" placeholder="123456" autocomplete="one-time-code" />
-              </label>
-              <button type="button" class="sm" data-onclick="appleSubmit2faCode(this)">Submit Code</button>
+            <div class="mode-title">OpenHaystack <span class="badge">Recommended</span></div>
+            <div class="mode-desc">Generate a private tracking key locally and view your Kindle in <b>OpenTagViewer</b> or <b>go-haystack</b>.</div>
+            <div class="mode-spec">No Apple ID · Android / Desktop viewer</div>
+          </button>
+
+          <button type="button" class="mode-card" id="mode-bs" aria-pressed="false" data-onclick="selectMode('bs')">
+            <div class="mode-top">
+              <span class="mode-icon-box" aria-hidden="true">
+                <svg class="mode-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 1 1 13 0c0 5.4-6.5 11-6.5 11z"></path>
+                  <circle cx="12" cy="10" r="2.2"></circle>
+                </svg>
+              </span>
+              <span class="mode-radio" aria-hidden="true"></span>
             </div>
-          </details>
-          <details>
-            <summary>Advanced: custom file paths</summary>
+            <div class="mode-title">Apple Find My <span class="badge warn">Optional</span></div>
+            <div class="mode-desc">Sign in with your Apple ID to view your Kindle inside Apple's native Find My app under Items.</div>
+            <div class="mode-spec">Requires Apple ID · Native iOS / macOS</div>
+          </button>
+        </div>
+
+        <div class="actions">
+          <span class="actions-hint">Press <span class="kbd">⌘[</span> anytime to go back</span>
+          <button type="button" class="btn" data-onclick="goStep(2)">Continue →</button>
+        </div>
+      </section>
+
+      <!-- Step 2: Keys -->
+      <section class="view hidden" id="step-2">
+        <div id="keys-oh">
+          <div class="view-head">
+            <h2>Generate tracking keys</h2>
+            <p class="desc">Creates a private viewer key and a matching beacon key for your Kindle. Nothing leaves this computer.</p>
+          </div>
+          <div class="surface">
+            <div class="btn-row">
+              <button type="button" class="btn" data-onclick="genKeys(this)">Generate Tracking Keys</button>
+            </div>
+            <details class="disclosure">
+              <summary>Advanced: output directory</summary>
+              <div class="disclosure-body">
+                <label>Output directory (writes <code>kindle.keys</code> and <code>haystack.key</code>)<input id="keyOut" value="." /></label>
+              </div>
+            </details>
+          </div>
+        </div>
+
+        <div id="keys-bs" class="hidden">
+          <div class="view-head">
+            <h2>Apple Find My <span class="badge muted" id="apple-feature-badge">Checking…</span></h2>
+            <p class="desc" id="apple-backend-msg">Checking Apple Find My availability…</p>
+          </div>
+
+          <div id="apple-session-panel" class="surface hidden">
+            <div class="surface-head">
+              <span class="surface-title">Apple Sign In</span>
+              <span class="badge muted" id="apple-session-badge">Signed out</span>
+            </div>
+            <p class="surface-note" id="apple-setup-status">Checking local sign-in setup…</p>
             <div class="grid2">
-              <label>CoreADI.x86_64 path (optional)<input id="apple-coreadi" placeholder="Auto (app data dir)" /></label>
-              <label>machine.json path (optional)<input id="apple-machine" placeholder="Auto (app data dir)" /></label>
+              <label>Apple ID email<input id="apple-email" type="email" autocomplete="username" placeholder="you@icloud.com" /></label>
+              <label>Password<input id="apple-password" type="password" autocomplete="current-password" placeholder="Required for sign-in" /></label>
+            </div>
+            <div class="btn-row">
+              <button type="button" id="btn-apple-login" class="btn" data-onclick="appleLogin(this)">Sign In</button>
+              <button type="button" id="btn-apple-prepare" class="btn hidden" data-onclick="applePrepareAll(this)">Prepare Apple Find My</button>
+              <button type="button" id="btn-apple-check" class="btn secondary hidden" data-onclick="appleRegisterBeacon(this)">Check Find My Readiness</button>
+              <button type="button" id="btn-apple-refresh" class="btn secondary sm hidden" data-onclick="appleRefreshState(false, this)">Refresh State</button>
+              <button type="button" id="btn-apple-save" class="btn secondary sm hidden" data-onclick="appleSaveState(this)">Save Session</button>
+              <button type="button" id="btn-apple-logout" class="btn ghost sm hidden" data-onclick="appleLogout(this)">Log Out</button>
+            </div>
+
+            <details class="disclosure" id="apple-2fa-details">
+              <summary>Two-factor authentication (2FA)</summary>
+              <div class="disclosure-body">
+                <div class="inline-row">
+                  <button type="button" class="btn secondary sm" data-onclick="appleLoad2faMethods(this)">Load Methods</button>
+                  <label>Method
+                    <select id="apple-2fa-method">
+                      <option value="">Load methods first…</option>
+                    </select>
+                  </label>
+                  <button type="button" class="btn secondary sm" data-onclick="appleSend2faCode(this)">Send Code</button>
+                </div>
+                <div class="inline-row" style="margin-bottom: 0;">
+                  <label>Verification code
+                    <input id="apple-2fa-code" placeholder="123456" autocomplete="one-time-code" inputmode="numeric" />
+                  </label>
+                  <button type="button" class="btn sm" data-onclick="appleSubmit2faCode(this)">Submit Code</button>
+                </div>
+              </div>
+            </details>
+
+            <details class="disclosure">
+              <summary>Advanced: custom file paths</summary>
+              <div class="disclosure-body">
+                <div class="grid2" style="margin-bottom: 0;">
+                  <label>CoreADI.x86_64 path (optional)<input id="apple-coreadi" placeholder="Auto (app data dir)" /></label>
+                  <label>machine.json path (optional)<input id="apple-machine" placeholder="Auto (app data dir)" /></label>
+                </div>
+              </div>
+            </details>
+          </div>
+
+          <details class="disclosure">
+            <summary>Import existing tracker backup (optional)</summary>
+            <div class="disclosure-body">
+              <p class="surface-note">Convert an existing tracker backup into a Kindle seed file.</p>
+              <div class="grid2">
+                <label>Tracker backup file<input id="trackerPath" value="" placeholder="e.g. tracker.private.json" /></label>
+                <label>Output seed file<input id="seedOut" value="findmy_seed.txt" /></label>
+              </div>
+              <button type="button" class="btn secondary sm" data-onclick="exportSeed(this)">Export Seed</button>
             </div>
           </details>
         </div>
 
-        <details class="subpanel">
-          <summary>Import existing tracker backup (optional)</summary>
-          <p class="subpanel-note" style="margin-top: 8px;">Convert an existing tracker backup into a Kindle seed file.</p>
+        <div id="key-confirm-row" class="confirm-row hidden">
+          <div class="confirm-info">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
+            <span id="key-confirm-label" class="confirm-label mono"></span>
+          </div>
+          <button type="button" class="btn secondary xs" data-onclick="revealLastArtifact(this)">Reveal in Finder</button>
+        </div>
+
+        <div id="key-status-wrap" class="status-wrap hidden">
+          <div id="key-status" class="status-box"></div>
+          <button type="button" class="btn secondary xs copy-btn" data-onclick="copyStatus('key-status', this)">Copy</button>
+        </div>
+
+        <div class="actions">
+          <button type="button" class="btn ghost" data-onclick="goStep(1)">← Back</button>
+          <button type="button" class="btn" data-onclick="goStep(3)">Continue →</button>
+        </div>
+      </section>
+
+      <!-- Step 3: Kindle -->
+      <section class="view hidden" id="step-3">
+        <div class="view-head">
+          <h2>Send key to your Kindle</h2>
+          <p class="desc">Enter the local IP address and 6-digit one-time PIN displayed on your Kindle screen.</p>
+        </div>
+
+        <div class="surface">
+          <div class="helper-bar">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
+            <span>In KUAL: <b>findmykindle → Receive Key (Pairing Server)</b></span>
+          </div>
+
           <div class="grid2">
-            <label>Tracker backup file<input id="trackerPath" value="" placeholder="e.g. tracker.private.json" /></label>
-            <label>Output seed file<input id="seedOut" value="findmy_seed.txt" /></label>
+            <label>Kindle IP address
+              <div class="ip-scan-wrap">
+                <input id="host" value="" placeholder="192.168.1.50" />
+                <button type="button" class="btn secondary sm" data-onclick="scanKindleNetwork(this)">Scan Network</button>
+              </div>
+            </label>
+            <label>6-digit Pairing PIN
+              <input id="pairPin" value="" maxlength="6" placeholder="482910" inputmode="numeric" />
+            </label>
           </div>
+          <div id="scan-results" class="scan-results hidden"></div>
+
           <div class="btn-row">
-            <button type="button" data-onclick="exportSeed(this)">Export Seed</button>
+            <button type="button" class="btn" data-onclick="uploadCredential(this)">Send Key to Kindle</button>
           </div>
-        </details>
-      </div>
 
-      <div id="key-confirm-row" class="confirm-row hidden">
-        <div class="confirm-info">
-          <span>✓</span>
-          <span id="key-confirm-label" class="confirm-label mono"></span>
-        </div>
-        <button type="button" class="secondary sm" data-onclick="revealLastArtifact(this)">Reveal in Finder</button>
-      </div>
-
-      <div id="key-status-wrap" class="status-wrap hidden">
-        <div id="key-status" class="status-box"></div>
-        <button type="button" class="secondary sm copy-btn" data-onclick="copyStatus('key-status', this)">Copy</button>
-      </div>
-      <div class="actions">
-        <button type="button" class="ghost" data-onclick="goStep(1)">← Back</button>
-        <button type="button" data-onclick="goStep(3)">Continue →</button>
-      </div>
-    </div>
-
-    <!-- Step 3: Kindle -->
-    <div class="card hidden" id="step-3">
-      <h2>Send key to your Kindle</h2>
-      <p class="desc">First copy the KUAL extension to your Kindle over USB (if you haven't already), then enter the IP and 6-digit PIN shown on screen.</p>
-      <p class="helper-hint">In KUAL: <b>findmykindle → Receive Key (Pairing Server)</b></p>
-      <div class="grid2">
-        <label>Kindle IP address
-          <div class="ip-scan-wrap">
-            <input id="host" value="" placeholder="e.g. 192.168.1.50" />
-            <button type="button" class="secondary sm" data-onclick="scanKindleNetwork(this)">Scan Network</button>
+          <div id="pair-progress" class="pair-progress hidden" aria-live="polite">
+            <div class="pair-step" id="pair-step-connect"><span class="dot"></span><span>Connecting</span></div>
+            <div class="pair-step" id="pair-step-send"><span class="dot"></span><span>Sending key</span></div>
+            <div class="pair-step" id="pair-step-confirm"><span class="dot"></span><span>Confirming</span></div>
           </div>
-        </label>
-        <label>6-digit Pairing PIN<input id="pairPin" value="" maxlength="6" placeholder="e.g. 482910" inputmode="numeric" /></label>
-      </div>
-      <div id="scan-results" class="scan-results hidden"></div>
-      <details>
-        <summary>Advanced: pairing port</summary>
-        <label>Port<input id="port" type="number" min="1" max="65535" value="8787" /></label>
-      </details>
-      <div class="btn-row">
-        <button type="button" data-onclick="uploadCredential(this)">Send Key to Kindle</button>
-      </div>
-      <div id="pair-progress" class="pair-progress hidden" aria-live="polite">
-        <div class="pair-step" id="pair-step-connect"><span class="dot"></span><span>Connecting</span></div>
-        <div class="pair-step" id="pair-step-send"><span class="dot"></span><span>Sending key</span></div>
-        <div class="pair-step" id="pair-step-confirm"><span class="dot"></span><span>Confirming</span></div>
-      </div>
-      <details id="pair-log-details" class="hidden">
-        <summary>Pairing log</summary>
-        <div id="kindle-status-wrap" class="status-wrap hidden" style="margin-top: 6px;">
-          <div id="kindle-status" class="status-box"></div>
-          <button type="button" class="secondary sm copy-btn" data-onclick="copyStatus('kindle-status', this)">Copy</button>
-        </div>
-      </details>
-      <div class="actions">
-        <button type="button" class="ghost" data-onclick="goStep(2)">← Back</button>
-        <button type="button" data-onclick="goStep(4)">Finish →</button>
-      </div>
-    </div>
 
-    <!-- Step 4: Ready -->
-    <div class="card hidden" id="step-4">
-      <h2>You're ready to track</h2>
-      <p class="desc">Complete these final steps on your Kindle:</p>
-      <div class="summary-strip" aria-label="Setup summary">
-        <div class="summary-item">
-          <div class="summary-key">Mode</div>
-          <div class="summary-val mono" id="summary-mode">OpenHaystack</div>
+          <details class="disclosure">
+            <summary>Advanced: pairing port</summary>
+            <div class="disclosure-body">
+              <label style="max-width: 180px;">Port<input id="port" type="number" min="1" max="65535" value="8787" /></label>
+            </div>
+          </details>
+
+          <details id="pair-log-details" class="disclosure hidden">
+            <summary>Technical log</summary>
+            <div class="disclosure-body">
+              <div id="kindle-status-wrap" class="status-wrap hidden" style="margin-top: 0;">
+                <div id="kindle-status" class="status-box"></div>
+                <button type="button" class="btn secondary xs copy-btn" data-onclick="copyStatus('kindle-status', this)">Copy</button>
+              </div>
+            </div>
+          </details>
         </div>
-        <div class="summary-item">
-          <div class="summary-key">Kindle</div>
-          <div class="summary-val mono" id="summary-kindle">Not paired</div>
+
+        <div class="actions">
+          <button type="button" class="btn ghost" data-onclick="goStep(2)">← Back</button>
+          <button type="button" class="btn" data-onclick="goStep(4)">Finish →</button>
         </div>
-        <div class="summary-item">
-          <div class="summary-key">Key</div>
-          <div class="summary-val mono" id="summary-key">Not generated</div>
+      </section>
+
+      <!-- Step 4: Ready -->
+      <section class="view hidden" id="step-4">
+        <div class="success-hero">
+          <span class="success-mark" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+          </span>
+          <div>
+            <h2>Ready to track</h2>
+            <p>Finish these quick steps on your Kindle to start broadcasting.</p>
+          </div>
         </div>
-      </div>
-      <ul class="checklist">
-        <li id="final-upload-status">1. Return to Step 3 to upload your key</li>
-        <li>2. Open <b>KUAL → findmykindle → Enable (Burst mode)</b>.</li>
-        <li>3. Default preset is <b>60s burst / 15m sleep</b> (configurable inside <b>Burst Preset</b>).</li>
-        <li id="final-viewer">4. Import your private key file into <b>OpenTagViewer</b> (Android) or <b>go-haystack</b>.</li>
-      </ul>
-      <div class="actions">
-        <button type="button" class="ghost" data-onclick="resetWizard()">Run Again</button>
-        <button type="button" data-onclick="closeApp()">Done</button>
-      </div>
+
+        <div class="summary-strip" aria-label="Setup summary">
+          <div class="summary-item">
+            <div class="summary-key">Mode</div>
+            <div class="summary-val mono" id="summary-mode">OpenHaystack</div>
+          </div>
+          <div class="summary-item">
+            <div class="summary-key">Kindle</div>
+            <div class="summary-val mono" id="summary-kindle">Not paired</div>
+          </div>
+          <div class="summary-item">
+            <div class="summary-key">Key</div>
+            <div class="summary-val mono" id="summary-key">Not generated</div>
+          </div>
+        </div>
+
+        <ul class="checklist">
+          <li id="final-upload-status">1. Return to Step 3 to upload your key</li>
+          <li>2. Open <b>KUAL → findmykindle → Enable (Burst mode)</b>.</li>
+          <li>3. Default preset is <b>60s burst / 15m sleep</b> (adjustable under <b>Burst Preset</b>).</li>
+          <li id="final-viewer">4. Import your private key file into <b>OpenTagViewer / go-haystack</b>.</li>
+        </ul>
+
+        <div class="actions">
+          <button type="button" class="btn ghost" data-onclick="resetWizard()">Run Again</button>
+          <button type="button" class="btn" data-onclick="closeApp()">Done</button>
+        </div>
+      </section>
+
     </div>
-  </div>
+  </main>
 
   <script>
     const invoke = (cmd, args) => window.__TAURI__.core.invoke(cmd, args);
     const val = (id) => document.getElementById(id).value;
+
     let currentStep = 1;
     let mode = "oh";
     let credentialUploaded = false;
@@ -692,6 +1118,8 @@
     let lastKeyFingerprint = "";
     let pairedHost = "";
     let pairStageTimer = null;
+    let appleSetupReady = false;
+    let appleSessionState = "logged_out";
 
     function truncateMiddle(str, maxLen) {
       const s = String(str || "");
@@ -784,8 +1212,7 @@
           const found = await invoke("scan_kindle_pairing", { port });
           const hosts = Array.isArray(found) ? found : [];
           if (hosts.length === 1) {
-            const hostInput = document.getElementById("host");
-            hostInput.value = hosts[0];
+            document.getElementById("host").value = hosts[0];
             el.textContent = "Found Kindle at ";
             const chip = document.createElement("span");
             chip.className = "mono";
@@ -801,7 +1228,7 @@
             hosts.forEach((ip) => {
               const chip = document.createElement("button");
               chip.type = "button";
-              chip.className = "ip-chip mono";
+              chip.className = "ip-chip";
               chip.textContent = ip;
               chip.addEventListener("click", () => {
                 document.getElementById("host").value = ip;
@@ -812,7 +1239,7 @@
             });
             el.classList.remove("hidden");
           } else {
-            el.textContent = "No pairing server found on port " + port + ". Make sure Receive Key is open in KUAL on the same Wi-Fi.";
+            el.textContent = "No pairing server found on port " + port + ". Open Receive Key in KUAL on the same Wi-Fi.";
             el.classList.remove("hidden");
           }
         } catch (e) {
@@ -913,31 +1340,26 @@
         else if (pin && !pin.value.trim()) target = pin;
       }
       if (target) {
-        setTimeout(() => {
-          try { target.focus(); } catch (_) {}
-        }, 30);
+        setTimeout(() => { try { target.focus(); } catch (_) {} }, 30);
       }
     }
 
     function goStep(n) {
       currentStep = n;
       for (let i = 1; i <= 4; i++) {
-        const card = document.getElementById("step-" + i);
+        const view = document.getElementById("step-" + i);
         const isCurrent = i === n;
-        card.classList.toggle("hidden", !isCurrent);
+        view.classList.toggle("hidden", !isCurrent);
         if (isCurrent) {
-          card.classList.remove("step-enter");
-          void card.offsetWidth;
-          card.classList.add("step-enter");
+          view.classList.remove("step-enter");
+          void view.offsetWidth;
+          view.classList.add("step-enter");
         }
         const pill = document.getElementById("pill-" + i);
         pill.classList.toggle("active", isCurrent);
         pill.classList.toggle("done", i < n);
-        if (isCurrent) {
-          pill.setAttribute("aria-current", "step");
-        } else {
-          pill.removeAttribute("aria-current");
-        }
+        if (isCurrent) pill.setAttribute("aria-current", "step");
+        else pill.removeAttribute("aria-current");
       }
       if (n === 4) updateReadyChecklist();
       focusFirstEmptyInput(n);
@@ -984,10 +1406,7 @@
       bsCard.setAttribute("aria-pressed", String(m === "bs"));
       document.getElementById("keys-oh").classList.toggle("hidden", m !== "oh");
       document.getElementById("keys-bs").classList.toggle("hidden", m !== "bs");
-      document.getElementById("final-viewer").innerHTML =
-        m === "oh"
-          ? "4. Import your private key file into <b>OpenTagViewer / go-haystack</b>."
-          : "4. Track your Kindle inside <b>Apple Find My</b> (first location can take ~15–30 min).";
+      updateReadyChecklist();
       clearBox("key-status");
       clearConfirmRow();
       if (m === "bs") checkAppleBackend();
@@ -1011,22 +1430,6 @@
       goStep(1);
     }
 
-    function getSshConfig() {
-      const host = val("host").trim();
-      const port = Number(val("port"));
-      const user = val("user").trim();
-      const password = val("password");
-      if (!host) {
-        showBox("kindle-status", "Please enter your Kindle's IP address or hostname.", "err");
-        return null;
-      }
-      if (!Number.isInteger(port) || port < 1 || port > 65535) {
-        showBox("kindle-status", "SSH port must be a number between 1 and 65535.", "err");
-        return null;
-      }
-      return { host, port, user: user || "root", password };
-    }
-
     async function genKeys(btn) {
       const outDir = val("keyOut").trim() || ".";
       await withBusy(btn, async () => {
@@ -1039,10 +1442,7 @@
           const keyFile = outDir.replace(/\/$/, "") + "/haystack.key";
           const macMatch = text.match(/BLE MAC:\s*([0-9A-Fa-f:]+)/);
           lastKeyFingerprint = macMatch ? macMatch[1] : "";
-          const label = lastKeyFingerprint
-            ? "haystack.key · " + lastKeyFingerprint
-            : keyFile;
-          showConfirmRow(keyFile, label);
+          showConfirmRow(keyFile, lastKeyFingerprint ? "haystack.key · " + lastKeyFingerprint : keyFile);
         } catch (e) {
           showBox("key-status", "Error: " + e, "err");
         }
@@ -1053,7 +1453,7 @@
       const trackerPath = val("trackerPath").trim();
       const outPath = val("seedOut").trim() || "findmy_seed.txt";
       if (!trackerPath) {
-        showBox("key-status", "Please choose or enter a tracker backup file path.", "err");
+        showBox("key-status", "Enter a tracker backup file path.", "err");
         return;
       }
       await withBusy(btn, async () => {
@@ -1069,23 +1469,6 @@
         }
       });
     }
-
-    async function checkKindle(btn) {
-      const cfg = getSshConfig();
-      if (!cfg) return;
-      await withBusy(btn, async () => {
-        showBox("kindle-status", "Connecting over SSH…");
-        try {
-          const res = await invoke("check_kindle", cfg);
-          showBox("kindle-status", "Connected!\n" + String(res).trim(), "ok");
-        } catch (e) {
-          showBox("kindle-status", "Connection failed: " + e, "err");
-        }
-      });
-    }
-
-    let appleSetupReady = false;
-    let appleSessionState = "logged_out";
 
     function syncAppleButtons() {
       const signedIn = isSignedIn(appleSessionState);
@@ -1107,12 +1490,11 @@
       appleSessionState = state || "logged_out";
       const badge = document.getElementById("apple-session-badge");
       badge.textContent = friendlySessionLabel(state);
-      const cls = isSignedIn(state)
+      badge.className = isSignedIn(state)
         ? "badge"
         : state === "require_2fa"
         ? "badge warn"
         : "badge muted";
-      badge.className = cls;
       if (state === "require_2fa") {
         document.getElementById("apple-2fa-details").open = true;
       }
@@ -1135,7 +1517,7 @@
             message = String(raw || "");
             enabled = message.toLowerCase().includes("compiled in");
           }
-          msgEl.textContent = message || (enabled ? "Apple Find My sign-in is available." : "Apple Find My sign-in is not available in this build.");
+          msgEl.textContent = message || (enabled ? "Sign in with your Apple ID to connect your Kindle." : "Apple Find My sign-in is not available in this build.");
           featBadge.textContent = enabled ? "Available" : "Unavailable";
           featBadge.className = enabled ? "badge" : "badge warn";
           panel.classList.toggle("hidden", !enabled);
@@ -1172,8 +1554,7 @@
         try {
           const res = await invoke("apple_logout");
           apple2faMethods = [];
-          const sel = document.getElementById("apple-2fa-method");
-          sel.innerHTML = '<option value="">Load methods first…</option>';
+          document.getElementById("apple-2fa-method").innerHTML = '<option value="">Load methods first…</option>';
           document.getElementById("apple-2fa-code").value = "";
           document.getElementById("apple-email").value = "";
           document.getElementById("apple-password").value = "";
@@ -1208,7 +1589,7 @@
       if (!el) return;
       try {
         const s = await invoke("apple_local_setup_status");
-        const ready = s.coreadi_present && s.machine_present;
+        const ready = Boolean(s.coreadi_present && s.machine_present);
         appleSetupReady = ready;
         el.textContent = ready
           ? "Local sign-in files are ready. You can sign in below."
@@ -1269,9 +1650,9 @@
               sel.appendChild(opt);
             });
             document.getElementById("apple-2fa-details").open = true;
-            showBox("key-status", "2FA required — choose a method and submit the verification code.", "ok");
+            showBox("key-status", "Two-factor verification required. Choose a method and submit your code.", "ok");
           } else {
-            showBox("key-status", "Signed in! (" + (res && res.status ? res.status : "ok") + ")", "ok");
+            showBox("key-status", "Signed in successfully.", "ok");
           }
           await appleRefreshState(true);
         } catch (e) {
@@ -1285,13 +1666,10 @@
       await withBusy(btn, async () => {
         showBox("key-status", "Checking Find My readiness…");
         try {
-          const res = await invoke("apple_beacon_register", {
-            name: "Kindle",
-            emoji: "📖",
-          });
+          const res = await invoke("apple_beacon_register", { name: "Kindle", emoji: "📖" });
           showBox("key-status", res, "ok");
         } catch (e) {
-          showBox("key-status", "Find My readiness check failed: " + e, "err");
+          showBox("key-status", "Readiness check failed: " + e, "err");
         }
       });
     }
@@ -1335,7 +1713,7 @@
           });
           showBox("key-status", res, "ok");
         } catch (e) {
-          showBox("key-status", "Send 2FA code failed: " + e, "err");
+          showBox("key-status", "Send code failed: " + e, "err");
         }
       });
     }
@@ -1361,7 +1739,7 @@
           showBox("key-status", "2FA result: " + (res && res.status ? res.status : JSON.stringify(res)), "ok");
           await appleRefreshState(true);
         } catch (e) {
-          showBox("key-status", "Submit 2FA code failed: " + e, "err");
+          showBox("key-status", "Verification failed: " + e, "err");
         }
       });
     }
@@ -1389,25 +1767,17 @@
       await withBusy(btn, async () => {
         setPairProgress("connect", "active");
         showPairLog("Connecting to " + host + ":" + port + " and sending " + kind + "…", "", false);
-        pairStageTimer = setTimeout(() => {
-          setPairProgress("send", "active");
-        }, 250);
+        pairStageTimer = setTimeout(() => { setPairProgress("send", "active"); }, 250);
         try {
           const res = await invoke("pair_kindle", { host, port, pin, kind, filePath });
-          if (pairStageTimer) {
-            clearTimeout(pairStageTimer);
-            pairStageTimer = null;
-          }
+          if (pairStageTimer) { clearTimeout(pairStageTimer); pairStageTimer = null; }
           setPairProgress("confirm", "done");
           credentialUploaded = true;
           pairedHost = host;
           updateReadyChecklist();
           showPairLog(res, "ok", false);
         } catch (e) {
-          if (pairStageTimer) {
-            clearTimeout(pairStageTimer);
-            pairStageTimer = null;
-          }
+          if (pairStageTimer) { clearTimeout(pairStageTimer); pairStageTimer = null; }
           setPairProgress("send", "err");
           showPairLog("Pairing failed: " + e, "err", true);
         }
@@ -1434,13 +1804,13 @@
       "appleSend2faCode(this)": (b) => appleSend2faCode(b),
       "appleSubmit2faCode(this)": (b) => appleSubmit2faCode(b),
       "exportSeed(this)": (b) => exportSeed(b),
-      "checkAppleBackend(this)": (b) => checkAppleBackend(b),
       "copyStatus('key-status', this)": (b) => copyStatus("key-status", b),
       "copyStatus('kindle-status', this)": (b) => copyStatus("kindle-status", b),
       "uploadCredential(this)": (b) => uploadCredential(b),
       "resetWizard()": () => resetWizard(),
       "closeApp()": () => closeApp(),
     };
+
     document.addEventListener("click", (ev) => {
       const btn = ev.target.closest("[data-onclick]");
       if (!btn) return;
@@ -1482,22 +1852,21 @@
         }
       } else if (currentStep === 3) {
         if (el.id === "host" || el.id === "pairPin" || el.id === "port") {
-          const host = val("host").trim();
-          const pin = val("pairPin").trim();
-          if (host && /^\d{6}$/.test(pin)) {
+          if (val("host").trim() && /^\d{6}$/.test(val("pairPin").trim())) {
             ev.preventDefault();
             uploadCredential(document.querySelector('button[data-onclick="uploadCredential(this)"]'));
           }
         }
       }
     });
+
     (function () {
       const splash = document.getElementById("splash-overlay");
       if (!splash) return;
       const dismiss = () => {
         if (splash.classList.contains("fade-out")) return;
         splash.classList.add("fade-out");
-        setTimeout(() => splash.remove(), 380);
+        setTimeout(() => splash.remove(), 340);
       };
       splash.addEventListener("click", dismiss);
       setTimeout(dismiss, 1100);
