@@ -3,9 +3,10 @@
 #[cfg(feature = "apple-core")]
 mod apple_cmd;
 
-use findmykindle_core::pair::{pair_upload_file, PairKind};
+use findmykindle_core::pair::{friendly_pair_error, pair_upload_file, scan_pairing_subnet, PairKind};
 use findmykindle_core::{keygen, seed};
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 #[derive(serde::Serialize)]
 struct AppleBackendStatus {
@@ -63,10 +64,47 @@ async fn pair_kindle(
     };
     let path = PathBuf::from(file_path);
     tauri::async_runtime::spawn_blocking(move || {
-        pair_upload_file(&host, port, &pin, pair_kind, &path).map_err(|e| e.to_string())
+        pair_upload_file(&host, port, &pin, pair_kind, &path).map_err(|e| friendly_pair_error(&e))
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn scan_kindle_pairing(port: u16) -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || scan_pairing_subnet(port))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn reveal_in_finder(path: String) -> Result<(), String> {
+    let trimmed = path.trim();
+    if trimmed.is_empty() {
+        return Err("Path is empty.".into());
+    }
+    let canon = PathBuf::from(trimmed)
+        .canonicalize()
+        .map_err(|e| format!("Path does not exist or cannot be accessed: {e}"))?;
+
+    #[cfg(target_os = "macos")]
+    let res = Command::new("open").arg("-R").arg(&canon).spawn();
+    #[cfg(target_os = "windows")]
+    let res = Command::new("explorer")
+        .arg(format!("/select,{}", canon.display()))
+        .spawn();
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    let res = Command::new("xdg-open")
+        .arg(canon.parent().unwrap_or(&canon))
+        .spawn();
+
+    res.map(|_| ())
+        .map_err(|e| format!("Failed to launch file manager: {e}"))
+}
+
+#[tauri::command]
+fn close_app(window: tauri::Window) {
+    let _ = window.close();
 }
 
 fn main() {
@@ -90,7 +128,10 @@ fn main() {
                 apple_cmd::apple_logout,
                 generate_keys,
                 export_seed,
-                pair_kindle
+                pair_kindle,
+                scan_kindle_pairing,
+                reveal_in_finder,
+                close_app
             ])
             .run(tauri::generate_context!())
             .expect("error while running tauri application");
@@ -102,7 +143,10 @@ fn main() {
                 apple_backend_status,
                 generate_keys,
                 export_seed,
-                pair_kindle
+                pair_kindle,
+                scan_kindle_pairing,
+                reveal_in_finder,
+                close_app
             ])
             .run(tauri::generate_context!())
             .expect("error while running tauri application");

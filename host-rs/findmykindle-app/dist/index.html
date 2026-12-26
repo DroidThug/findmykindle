@@ -39,7 +39,34 @@
     .brand { display: flex; align-items: center; gap: 10px; }
     .brand svg { display: block; flex-shrink: 0; }
     .header h1 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
-    .header span { font-size: 12px; color: var(--muted); }
+    .header span.version-tag {
+      font-size: 12px;
+      color: var(--muted);
+      font-family: ui-monospace, "SF Mono", Menlo, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .mono,
+    #host,
+    #port,
+    #pairPin {
+      font-family: ui-monospace, "SF Mono", Menlo, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    @keyframes stepSlideIn {
+      from {
+        opacity: 0;
+        transform: translateX(10px);
+      }
+      to {
+        opacity: 1;
+        transform: translateX(0);
+      }
+    }
+    .card.step-enter {
+      animation: stepSlideIn 150ms ease-out both;
+    }
 
     /* Stepper */
     .stepper { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 22px; }
@@ -57,7 +84,13 @@
       width: 100%;
     }
     .step-pill:hover { background: var(--card-hover); filter: none; }
-    .step-pill.active { border-color: var(--accent); background: var(--accent-soft); color: var(--text); font-weight: 600; }
+    .step-pill.active {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      color: var(--text);
+      font-weight: 600;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    }
     .step-pill.done { border-color: rgba(52, 211, 153, 0.45); color: var(--ok); }
 
     .card {
@@ -72,6 +105,11 @@
 
     /* Mode cards */
     .modes { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .mode-card.selected {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    }
     .mode-card {
       border: 1px solid var(--border);
       border-radius: 12px;
@@ -83,11 +121,39 @@
       cursor: pointer;
       transition: border-color 0.15s, background 0.15s;
       width: 100%;
-      display: block;
+      display: flex;
+      flex-direction: column;
+      height: 100%;
     }
-    .mode-card:hover { background: var(--card-hover); filter: none; }
-    .mode-card.selected { border-color: var(--accent); background: var(--accent-soft); }
-    .mode-title { font-size: 14px; font-weight: 600; margin-bottom: 4px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .mode-title {
+      font-size: 14px;
+      font-weight: 600;
+      margin-bottom: 6px;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-wrap: wrap;
+    }
+    .mode-icon {
+      width: 16px;
+      height: 16px;
+      flex-shrink: 0;
+      color: var(--muted);
+      transition: color 0.15s;
+    }
+    .mode-card.selected .mode-icon { color: var(--accent); }
+    .mode-spec {
+      margin-top: auto;
+      padding-top: 10px;
+      border-top: 1px solid rgba(255, 255, 255, 0.06);
+      font-size: 11px;
+      color: var(--muted);
+      line-height: 1.4;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .mode-desc { font-size: 12px; color: var(--muted); line-height: 1.45; margin-bottom: 12px; }
     .badge {
       font-size: 10px;
       padding: 2px 6px;
@@ -100,7 +166,6 @@
     .badge.err { background: rgba(248, 113, 113, 0.14); color: var(--err); }
     .badge.info { background: var(--accent-soft); color: #a8c7ff; }
     .badge.muted { background: #232834; color: var(--muted); }
-    .mode-desc { font-size: 12px; color: var(--muted); line-height: 1.45; }
 
     .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
     label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--muted); }
@@ -156,11 +221,150 @@
       font-size: 13px;
       font-weight: 600;
       cursor: pointer;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
     }
     button:hover { filter: brightness(1.1); }
-    button.secondary { background: #232834; color: var(--text); }
-    button.ghost { background: transparent; color: var(--muted); padding: 9px 10px; }
+    button.secondary { background: #232834; color: var(--text); box-shadow: none; }
+    button.ghost { background: transparent; color: var(--muted); padding: 9px 10px; box-shadow: none; }
     button:disabled { opacity: 0.45; cursor: not-allowed; }
+    button.mode-card:hover { background: var(--card-hover); filter: none; }
+    button.mode-card { box-shadow: none; }
+    button.mode-card.selected { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08); }
+    button.step-pill { box-shadow: none; }
+    button.step-pill.active { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08); }
+
+    .confirm-row {
+      margin-top: 12px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid rgba(52, 211, 153, 0.35);
+      background: rgba(52, 211, 153, 0.06);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .confirm-info {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      flex: 1;
+      font-size: 12px;
+      color: var(--ok);
+    }
+    .confirm-label {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      color: var(--text);
+      font-size: 12px;
+    }
+
+    .helper-hint {
+      margin: -8px 0 14px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .helper-hint b { color: var(--text); font-weight: 600; }
+
+    .ip-scan-wrap {
+      display: flex;
+      gap: 6px;
+      align-items: stretch;
+    }
+    .ip-scan-wrap input { flex: 1; min-width: 0; }
+    .ip-scan-wrap button { white-space: nowrap; flex-shrink: 0; }
+
+    .scan-results {
+      margin: -4px 0 12px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .ip-chip {
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: #101319;
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .ip-chip:hover { border-color: var(--accent); background: var(--accent-soft); filter: none; }
+
+    .pair-progress {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-top: 14px;
+    }
+    .pair-step {
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #101319;
+      font-size: 12px;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .pair-step .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      background: #3b4254;
+      flex-shrink: 0;
+    }
+    .pair-step.active {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      color: var(--text);
+      font-weight: 500;
+    }
+    .pair-step.active .dot { background: var(--accent); }
+    .pair-step.done {
+      border-color: rgba(52, 211, 153, 0.4);
+      color: var(--ok);
+    }
+    .pair-step.done .dot { background: var(--ok); }
+    .pair-step.err {
+      border-color: rgba(248, 113, 113, 0.45);
+      color: var(--err);
+    }
+    .pair-step.err .dot { background: var(--err); }
+
+    .summary-strip {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 16px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #101319;
+    }
+    .summary-item { min-width: 0; }
+    .summary-key {
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      margin-bottom: 2px;
+    }
+    .summary-val {
+      font-size: 12px;
+      color: var(--text);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
 
     .status-wrap {
       position: relative;
@@ -207,7 +411,7 @@
     @media (max-width: 600px) {
       body { padding: 18px 14px; }
       .stepper { grid-template-columns: repeat(2, 1fr); }
-      .modes, .grid2 { grid-template-columns: 1fr; }
+      .modes, .grid2, .pair-progress, .summary-strip { grid-template-columns: 1fr; }
       .header { flex-direction: column; align-items: flex-start; gap: 4px; }
     }
   </style>
@@ -219,7 +423,7 @@
         <img src="logo.png" width="32" height="32" alt="findmykindle" style="border-radius: 8px; display: block;" />
         <h1>findmykindle</h1>
       </div>
-      <span>Setup Wizard · v0.1.0</span>
+      <span class="version-tag">Setup Wizard · v0.1.0</span>
     </div>
 
     <div class="stepper" role="navigation" aria-label="Setup steps">
@@ -235,12 +439,30 @@
       <p class="desc">Both modes broadcast a Bluetooth beacon from your Kindle with live battery reporting.</p>
       <div class="modes">
         <button type="button" class="mode-card selected" id="mode-oh" aria-pressed="true" data-onclick="selectMode('oh')">
-          <div class="mode-title">OpenHaystack <span class="badge">Recommended</span></div>
-          <div class="mode-desc">No Apple ID required. Create a private tracking key on this computer and view your Kindle in <b>OpenTagViewer</b> (Android) or <b>go-haystack</b>.</div>
+          <div class="mode-title">
+            <svg class="mode-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="9"></circle>
+              <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon>
+            </svg>
+            OpenHaystack <span class="badge">Recommended</span>
+          </div>
+          <div class="mode-desc">Create a private tracking key on this computer and view your Kindle in <b>OpenTagViewer</b> (Android) or <b>go-haystack</b>.</div>
+          <div class="mode-spec">
+            <span>No Apple ID · Android / Desktop viewer</span>
+          </div>
         </button>
         <button type="button" class="mode-card" id="mode-bs" aria-pressed="false" data-onclick="selectMode('bs')">
-          <div class="mode-title">Apple Find My <span class="badge warn">Optional</span></div>
+          <div class="mode-title">
+            <svg class="mode-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 1 1 13 0c0 5.4-6.5 11-6.5 11z"></path>
+              <circle cx="12" cy="10" r="2.2"></circle>
+            </svg>
+            Apple Find My <span class="badge warn">Optional</span>
+          </div>
           <div class="mode-desc">Sign in with your Apple ID so your Kindle can be tracked directly inside Apple's native Find My app.</div>
+          <div class="mode-spec">
+            <span>Requires Apple ID · Native iOS / macOS Find My</span>
+          </div>
         </button>
       </div>
       <div class="actions">
@@ -323,6 +545,14 @@
         </details>
       </div>
 
+      <div id="key-confirm-row" class="confirm-row hidden">
+        <div class="confirm-info">
+          <span>✓</span>
+          <span id="key-confirm-label" class="confirm-label mono"></span>
+        </div>
+        <button type="button" class="secondary sm" data-onclick="revealLastArtifact(this)">Reveal in Finder</button>
+      </div>
+
       <div id="key-status-wrap" class="status-wrap hidden">
         <div id="key-status" class="status-box"></div>
         <button type="button" class="secondary sm copy-btn" data-onclick="copyStatus('key-status', this)">Copy</button>
@@ -336,11 +566,18 @@
     <!-- Step 3: Kindle -->
     <div class="card hidden" id="step-3">
       <h2>Send key to your Kindle</h2>
-      <p class="desc">First copy the KUAL extension to your Kindle over USB (if you haven't already), then tap <b>Receive Key (Pairing Server)</b> in KUAL and enter the IP and 6-digit PIN shown on screen.</p>
+      <p class="desc">First copy the KUAL extension to your Kindle over USB (if you haven't already), then enter the IP and 6-digit PIN shown on screen.</p>
+      <p class="helper-hint">In KUAL: <b>findmykindle → Receive Key (Pairing Server)</b></p>
       <div class="grid2">
-        <label>Kindle IP address<input id="host" value="" placeholder="e.g. 192.168.1.50" /></label>
+        <label>Kindle IP address
+          <div class="ip-scan-wrap">
+            <input id="host" value="" placeholder="e.g. 192.168.1.50" />
+            <button type="button" class="secondary sm" data-onclick="scanKindleNetwork(this)">Scan Network</button>
+          </div>
+        </label>
         <label>6-digit Pairing PIN<input id="pairPin" value="" maxlength="6" placeholder="e.g. 482910" inputmode="numeric" /></label>
       </div>
+      <div id="scan-results" class="scan-results hidden"></div>
       <details>
         <summary>Advanced: pairing port</summary>
         <label>Port<input id="port" type="number" min="1" max="65535" value="8787" /></label>
@@ -348,10 +585,18 @@
       <div class="btn-row">
         <button type="button" data-onclick="uploadCredential(this)">Send Key to Kindle</button>
       </div>
-      <div id="kindle-status-wrap" class="status-wrap hidden">
-        <div id="kindle-status" class="status-box"></div>
-        <button type="button" class="secondary sm copy-btn" data-onclick="copyStatus('kindle-status', this)">Copy</button>
+      <div id="pair-progress" class="pair-progress hidden" aria-live="polite">
+        <div class="pair-step" id="pair-step-connect"><span class="dot"></span><span>Connecting</span></div>
+        <div class="pair-step" id="pair-step-send"><span class="dot"></span><span>Sending key</span></div>
+        <div class="pair-step" id="pair-step-confirm"><span class="dot"></span><span>Confirming</span></div>
       </div>
+      <details id="pair-log-details" class="hidden">
+        <summary>Pairing log</summary>
+        <div id="kindle-status-wrap" class="status-wrap hidden" style="margin-top: 6px;">
+          <div id="kindle-status" class="status-box"></div>
+          <button type="button" class="secondary sm copy-btn" data-onclick="copyStatus('kindle-status', this)">Copy</button>
+        </div>
+      </details>
       <div class="actions">
         <button type="button" class="ghost" data-onclick="goStep(2)">← Back</button>
         <button type="button" data-onclick="goStep(4)">Finish →</button>
@@ -362,15 +607,29 @@
     <div class="card hidden" id="step-4">
       <h2>You're ready to track</h2>
       <p class="desc">Complete these final steps on your Kindle:</p>
+      <div class="summary-strip" aria-label="Setup summary">
+        <div class="summary-item">
+          <div class="summary-key">Mode</div>
+          <div class="summary-val mono" id="summary-mode">OpenHaystack</div>
+        </div>
+        <div class="summary-item">
+          <div class="summary-key">Kindle</div>
+          <div class="summary-val mono" id="summary-kindle">Not paired</div>
+        </div>
+        <div class="summary-item">
+          <div class="summary-key">Key</div>
+          <div class="summary-val mono" id="summary-key">Not generated</div>
+        </div>
+      </div>
       <ul class="checklist">
         <li id="final-upload-status">1. Return to Step 3 to upload your key</li>
-        <li>2. Open <b>KUAL → Kindle Find My → Enable (Burst mode)</b>.</li>
+        <li>2. Open <b>KUAL → findmykindle → Enable (Burst mode)</b>.</li>
         <li>3. Default preset is <b>60s burst / 15m sleep</b> (configurable inside <b>Burst Preset</b>).</li>
         <li id="final-viewer">4. Import your private key file into <b>OpenTagViewer</b> (Android) or <b>go-haystack</b>.</li>
       </ul>
       <div class="actions">
-        <button type="button" class="ghost" data-onclick="goStep(3)">← Back</button>
-        <button type="button" class="secondary" data-onclick="resetWizard()">Start Over</button>
+        <button type="button" class="ghost" data-onclick="resetWizard()">Run Again</button>
+        <button type="button" data-onclick="closeApp()">Done</button>
       </div>
     </div>
   </div>
@@ -382,6 +641,153 @@
     let mode = "oh";
     let credentialUploaded = false;
     let apple2faMethods = [];
+    let lastArtifactPath = "";
+    let lastArtifactLabel = "";
+    let lastKeyFingerprint = "";
+    let pairedHost = "";
+    let pairStageTimer = null;
+
+    function truncateMiddle(str, maxLen) {
+      const s = String(str || "");
+      if (s.length <= maxLen) return s;
+      const side = Math.max(4, Math.floor((maxLen - 1) / 2));
+      return s.slice(0, side) + "…" + s.slice(-side);
+    }
+
+    function showConfirmRow(path, label) {
+      lastArtifactPath = path || "";
+      lastArtifactLabel = label || path || "";
+      const row = document.getElementById("key-confirm-row");
+      const lbl = document.getElementById("key-confirm-label");
+      if (!row || !lbl) return;
+      lbl.textContent = truncateMiddle(lastArtifactLabel, 44);
+      lbl.title = lastArtifactLabel;
+      row.classList.remove("hidden");
+    }
+
+    function clearConfirmRow() {
+      lastArtifactPath = "";
+      lastArtifactLabel = "";
+      const row = document.getElementById("key-confirm-row");
+      if (row) row.classList.add("hidden");
+    }
+
+    async function revealLastArtifact(btn) {
+      if (!lastArtifactPath) return;
+      await withBusy(btn, async () => {
+        try {
+          await invoke("reveal_in_finder", { path: lastArtifactPath });
+        } catch (e) {
+          showBox("key-status", "Could not reveal in Finder: " + e, "err");
+        }
+      });
+    }
+
+    function resetPairProgress() {
+      if (pairStageTimer) {
+        clearTimeout(pairStageTimer);
+        pairStageTimer = null;
+      }
+      const wrap = document.getElementById("pair-progress");
+      if (wrap) wrap.classList.add("hidden");
+      ["pair-step-connect", "pair-step-send", "pair-step-confirm"].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.className = "pair-step";
+      });
+    }
+
+    function setPairProgress(stage, state) {
+      const wrap = document.getElementById("pair-progress");
+      if (wrap) wrap.classList.remove("hidden");
+      const order = ["connect", "send", "confirm"];
+      const idx = order.indexOf(stage);
+      order.forEach((name, i) => {
+        const el = document.getElementById("pair-step-" + name);
+        if (!el) return;
+        el.className = "pair-step";
+        if (state === "done" && i <= idx) {
+          el.classList.add("done");
+        } else if (state === "err") {
+          if (i < idx) el.classList.add("done");
+          else if (i === idx) el.classList.add("err");
+        } else if (i < idx) {
+          el.classList.add("done");
+        } else if (i === idx) {
+          el.classList.add("active");
+        }
+      });
+    }
+
+    function clearScanResults() {
+      const el = document.getElementById("scan-results");
+      if (!el) return;
+      el.innerHTML = "";
+      el.classList.add("hidden");
+    }
+
+    async function scanKindleNetwork(btn) {
+      const port = Number(val("port").trim() || "8787");
+      if (!Number.isInteger(port) || port < 1 || port > 65535) {
+        showPairLog("Enter a valid port (1–65535) before scanning.", "err", true);
+        return;
+      }
+      clearScanResults();
+      const el = document.getElementById("scan-results");
+      await withBusy(btn, async () => {
+        try {
+          const found = await invoke("scan_kindle_pairing", { port });
+          const hosts = Array.isArray(found) ? found : [];
+          if (hosts.length === 1) {
+            const hostInput = document.getElementById("host");
+            hostInput.value = hosts[0];
+            el.textContent = "Found Kindle at ";
+            const chip = document.createElement("span");
+            chip.className = "mono";
+            chip.style.color = "var(--ok)";
+            chip.textContent = hosts[0];
+            el.appendChild(chip);
+            el.classList.remove("hidden");
+            document.getElementById("pairPin").focus();
+          } else if (hosts.length > 1) {
+            const prefix = document.createElement("span");
+            prefix.textContent = "Select Kindle:";
+            el.appendChild(prefix);
+            hosts.forEach((ip) => {
+              const chip = document.createElement("button");
+              chip.type = "button";
+              chip.className = "ip-chip mono";
+              chip.textContent = ip;
+              chip.addEventListener("click", () => {
+                document.getElementById("host").value = ip;
+                clearScanResults();
+                document.getElementById("pairPin").focus();
+              });
+              el.appendChild(chip);
+            });
+            el.classList.remove("hidden");
+          } else {
+            el.textContent = "No pairing server found on port " + port + ". Make sure Receive Key is open in KUAL on the same Wi-Fi.";
+            el.classList.remove("hidden");
+          }
+        } catch (e) {
+          el.textContent = "Scan failed: " + e;
+          el.classList.remove("hidden");
+        }
+      });
+    }
+
+    function showPairLog(text, kind, openDrawer) {
+      const details = document.getElementById("pair-log-details");
+      if (details) {
+        details.classList.remove("hidden");
+        if (openDrawer) details.open = true;
+      }
+      showBox("kindle-status", text, kind);
+    }
+
+    function closeApp() {
+      invoke("close_app");
+    }
 
     function isSignedIn(state) {
       return state === "logged_in" || state === "authenticated";
@@ -418,22 +824,77 @@
         li.textContent = "1. Return to Step 3 to upload your key";
         li.classList.remove("done");
       }
+      const modeEl = document.getElementById("summary-mode");
+      const kindleEl = document.getElementById("summary-kindle");
+      const keyEl = document.getElementById("summary-key");
+      if (modeEl) modeEl.textContent = mode === "oh" ? "OpenHaystack" : "Apple Find My";
+      if (kindleEl) {
+        const hostVal = pairedHost || val("host").trim();
+        kindleEl.textContent = credentialUploaded && hostVal ? hostVal : hostVal ? hostVal + " (pending)" : "Not paired";
+      }
+      if (keyEl) {
+        if (lastKeyFingerprint) {
+          keyEl.textContent = lastKeyFingerprint;
+          keyEl.title = lastKeyFingerprint;
+        } else if (lastArtifactLabel) {
+          keyEl.textContent = truncateMiddle(lastArtifactLabel, 24);
+          keyEl.title = lastArtifactLabel;
+        } else {
+          keyEl.textContent = mode === "bs" ? "Apple ID / seed" : "Not generated";
+        }
+      }
+      const viewer = document.getElementById("final-viewer");
+      if (viewer) {
+        viewer.innerHTML =
+          mode === "oh"
+            ? "4. Import your private key file into <b>OpenTagViewer / go-haystack</b>."
+            : "4. Track your Kindle inside <b>Apple Find My</b> (first location can take ~15–30 min).";
+      }
+    }
+
+    function focusFirstEmptyInput(step) {
+      let target = null;
+      if (step === 2 && mode === "bs") {
+        const email = document.getElementById("apple-email");
+        const panel = document.getElementById("apple-session-panel");
+        if (email && panel && !panel.classList.contains("hidden") && !email.value.trim()) {
+          target = email;
+        }
+      } else if (step === 3) {
+        const host = document.getElementById("host");
+        const pin = document.getElementById("pairPin");
+        if (host && !host.value.trim()) target = host;
+        else if (pin && !pin.value.trim()) target = pin;
+      }
+      if (target) {
+        setTimeout(() => {
+          try { target.focus(); } catch (_) {}
+        }, 30);
+      }
     }
 
     function goStep(n) {
       currentStep = n;
       for (let i = 1; i <= 4; i++) {
-        document.getElementById("step-" + i).classList.toggle("hidden", i !== n);
+        const card = document.getElementById("step-" + i);
+        const isCurrent = i === n;
+        card.classList.toggle("hidden", !isCurrent);
+        if (isCurrent) {
+          card.classList.remove("step-enter");
+          void card.offsetWidth;
+          card.classList.add("step-enter");
+        }
         const pill = document.getElementById("pill-" + i);
-        pill.classList.toggle("active", i === n);
+        pill.classList.toggle("active", isCurrent);
         pill.classList.toggle("done", i < n);
-        if (i === n) {
+        if (isCurrent) {
           pill.setAttribute("aria-current", "step");
         } else {
           pill.removeAttribute("aria-current");
         }
       }
       if (n === 4) updateReadyChecklist();
+      focusFirstEmptyInput(n);
     }
 
     function clearBox(id) {
@@ -479,14 +940,25 @@
       document.getElementById("keys-bs").classList.toggle("hidden", m !== "bs");
       document.getElementById("final-viewer").innerHTML =
         m === "oh"
-          ? "4. Import your private key file into <b>OpenTagViewer</b> (Android) or <b>go-haystack</b>."
-          : "4. Check Apple's <b>Find My</b> app under <b>Items</b> (first location can take ~15–30 min).";
+          ? "4. Import your private key file into <b>OpenTagViewer / go-haystack</b>."
+          : "4. Track your Kindle inside <b>Apple Find My</b> (first location can take ~15–30 min).";
       clearBox("key-status");
+      clearConfirmRow();
       if (m === "bs") checkAppleBackend();
     }
 
     function resetWizard() {
       credentialUploaded = false;
+      pairedHost = "";
+      lastKeyFingerprint = "";
+      clearConfirmRow();
+      clearScanResults();
+      resetPairProgress();
+      const details = document.getElementById("pair-log-details");
+      if (details) {
+        details.open = false;
+        details.classList.add("hidden");
+      }
       clearBox("key-status");
       clearBox("kindle-status");
       updateReadyChecklist();
@@ -510,11 +982,21 @@
     }
 
     async function genKeys(btn) {
+      const outDir = val("keyOut").trim() || ".";
       await withBusy(btn, async () => {
+        clearConfirmRow();
         showBox("key-status", "Generating tracking keys…");
         try {
-          const res = await invoke("generate_keys", { outDir: val("keyOut").trim() || "." });
-          showBox("key-status", res, "ok");
+          const res = await invoke("generate_keys", { outDir });
+          const text = String(res || "");
+          showBox("key-status", text, "ok");
+          const keyFile = outDir.replace(/\/$/, "") + "/haystack.key";
+          const macMatch = text.match(/BLE MAC:\s*([0-9A-Fa-f:]+)/);
+          lastKeyFingerprint = macMatch ? macMatch[1] : "";
+          const label = lastKeyFingerprint
+            ? "haystack.key · " + lastKeyFingerprint
+            : keyFile;
+          showConfirmRow(keyFile, label);
         } catch (e) {
           showBox("key-status", "Error: " + e, "err");
         }
@@ -529,10 +1011,13 @@
         return;
       }
       await withBusy(btn, async () => {
+        clearConfirmRow();
         showBox("key-status", "Exporting seed file…");
         try {
           const res = await invoke("export_seed", { trackerPath, outPath });
           showBox("key-status", res, "ok");
+          lastKeyFingerprint = "";
+          showConfirmRow(outPath, outPath);
         } catch (e) {
           showBox("key-status", "Error: " + e, "err");
         }
@@ -840,15 +1325,15 @@
       const port = Number(val("port").trim() || "8787");
       const pin = val("pairPin").trim();
       if (!host) {
-        showBox("kindle-status", "Enter the Kindle IP address shown on screen.", "err");
+        showPairLog("Enter the Kindle IP address shown on screen.", "err", true);
         return;
       }
       if (!Number.isInteger(port) || port < 1 || port > 65535) {
-        showBox("kindle-status", "Enter a valid port (1–65535).", "err");
+        showPairLog("Enter a valid port (1–65535).", "err", true);
         return;
       }
       if (!/^\d{6}$/.test(pin)) {
-        showBox("kindle-status", "Enter the 6-digit pairing PIN shown on your Kindle.", "err");
+        showPairLog("Enter the 6-digit pairing PIN shown on your Kindle.", "err", true);
         return;
       }
       const kind = mode === "bs" ? "seed" : "key";
@@ -856,14 +1341,29 @@
         ? (val("seedOut").trim() || "findmy_seed.txt")
         : ((val("keyOut").trim() || ".").replace(/\/$/, "") + "/haystack.key");
       await withBusy(btn, async () => {
-        showBox("kindle-status", "Sending " + kind + " to " + host + ":" + port + "…");
+        setPairProgress("connect", "active");
+        showPairLog("Connecting to " + host + ":" + port + " and sending " + kind + "…", "", false);
+        pairStageTimer = setTimeout(() => {
+          setPairProgress("send", "active");
+        }, 250);
         try {
           const res = await invoke("pair_kindle", { host, port, pin, kind, filePath });
+          if (pairStageTimer) {
+            clearTimeout(pairStageTimer);
+            pairStageTimer = null;
+          }
+          setPairProgress("confirm", "done");
           credentialUploaded = true;
+          pairedHost = host;
           updateReadyChecklist();
-          showBox("kindle-status", res, "ok");
+          showPairLog(res, "ok", false);
         } catch (e) {
-          showBox("kindle-status", "Pairing failed: " + e, "err");
+          if (pairStageTimer) {
+            clearTimeout(pairStageTimer);
+            pairStageTimer = null;
+          }
+          setPairProgress("send", "err");
+          showPairLog("Pairing failed: " + e, "err", true);
         }
       });
     }
@@ -876,6 +1376,8 @@
       "selectMode('oh')": () => selectMode("oh"),
       "selectMode('bs')": () => selectMode("bs"),
       "genKeys(this)": (b) => genKeys(b),
+      "revealLastArtifact(this)": (b) => revealLastArtifact(b),
+      "scanKindleNetwork(this)": (b) => scanKindleNetwork(b),
       "appleLogin(this)": (b) => appleLogin(b),
       "applePrepareAll(this)": (b) => applePrepareAll(b),
       "appleRegisterBeacon(this)": (b) => appleRegisterBeacon(b),
@@ -891,12 +1393,57 @@
       "copyStatus('kindle-status', this)": (b) => copyStatus("kindle-status", b),
       "uploadCredential(this)": (b) => uploadCredential(b),
       "resetWizard()": () => resetWizard(),
+      "closeApp()": () => closeApp(),
     };
     document.addEventListener("click", (ev) => {
       const btn = ev.target.closest("[data-onclick]");
       if (!btn) return;
       const fn = ACTIONS[btn.getAttribute("data-onclick")];
       if (fn) fn(btn);
+    });
+
+    document.addEventListener("keydown", (ev) => {
+      if ((ev.metaKey && ev.key === "[") || (ev.altKey && ev.key === "ArrowLeft")) {
+        if (currentStep > 1) {
+          ev.preventDefault();
+          goStep(currentStep - 1);
+        }
+        return;
+      }
+      if (ev.key !== "Enter" || ev.shiftKey || ev.metaKey || ev.ctrlKey || ev.altKey) return;
+      const el = ev.target;
+      if (!el || el.tagName !== "INPUT") return;
+
+      if (currentStep === 2) {
+        if (el.id === "keyOut") {
+          ev.preventDefault();
+          genKeys(document.querySelector('#keys-oh button[data-onclick="genKeys(this)"]'));
+        } else if (el.id === "apple-email" || el.id === "apple-password") {
+          if (val("apple-email").trim() && val("apple-password")) {
+            ev.preventDefault();
+            appleLogin(document.getElementById("btn-apple-login"));
+          }
+        } else if (el.id === "apple-2fa-code") {
+          if (val("apple-2fa-code").trim()) {
+            ev.preventDefault();
+            appleSubmit2faCode(document.querySelector('button[data-onclick="appleSubmit2faCode(this)"]'));
+          }
+        } else if (el.id === "trackerPath" || el.id === "seedOut") {
+          if (val("trackerPath").trim()) {
+            ev.preventDefault();
+            exportSeed(document.querySelector('button[data-onclick="exportSeed(this)"]'));
+          }
+        }
+      } else if (currentStep === 3) {
+        if (el.id === "host" || el.id === "pairPin" || el.id === "port") {
+          const host = val("host").trim();
+          const pin = val("pairPin").trim();
+          if (host && /^\d{6}$/.test(pin)) {
+            ev.preventDefault();
+            uploadCredential(document.querySelector('button[data-onclick="uploadCredential(this)"]'));
+          }
+        }
+      }
     });
   </script>
 </body>

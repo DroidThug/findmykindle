@@ -1,9 +1,10 @@
 //! Dependency-free HTTP pairing client for sending `findmy_seed.txt` or `haystack.key`
 //! to the Kindle's one-shot, PIN-gated pairing server (`pair_server.sh`).
 
-use std::io::{Read, Write};
-use std::net::{TcpStream, ToSocketAddrs};
+use std::io::{ErrorKind, Read, Write};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpStream, ToSocketAddrs, UdpSocket};
 use std::path::Path;
+use std::thread;
 use std::time::Duration;
 use thiserror::Error;
 
@@ -122,11 +123,119 @@ pub fn pair_upload_bytes(
     }
 }
 
+/// Detect the local LAN IPv4 `/24` prefix without sending any packets.
+pub fn local_ipv4_prefix() -> Option<[u8; 3]> {
+    let socket = UdpSocket::bind("0.0.0.0:0").ok()?;
+    socket.connect("1.1.1.1:80").ok()?;
+    match socket.local_addr().ok()?.ip() {
+        IpAddr::V4(ip) if !ip.is_loopback() && !ip.is_unspecified() => {
+            let octets = ip.octets();
+            Some([octets[0], octets[1], octets[2]])
+        }
+        _ => None,
+    }
+}
+
+/// Probe `<a.b.c>.1` through `<a.b.c>.254` on `port` concurrently in bounded chunks,
+/// returning sorted IPv4 addresses that accepted a TCP connection within 200ms.
+pub fn scan_pairing_subnet(port: u16) -> Vec<String> {
+    if port == 0 {
+        return Vec::new();
+    }
+    let Some(prefix) = local_ipv4_prefix() else {
+        return Vec::new();
+    };
+
+    let timeout = Duration::from_millis(200);
+    let mut found_hosts: Vec<u8> = Vec::new();
+    let hosts: Vec<u8> = (1..=254).collect();
+
+    for chunk in hosts.chunks(32) {
+        let handles: Vec<_> = chunk
+            .iter()
+            .copied()
+            .map(|host| {
+                thread::spawn(move || {
+                    let addr =
+                        SocketAddr::from((Ipv4Addr::new(prefix[0], prefix[1], prefix[2], host), port));
+                    if TcpStream::connect_timeout(&addr, timeout).is_ok() {
+                        Some(host)
+                    } else {
+                        None
+                    }
+                })
+            })
+            .collect();
+
+        for handle in handles {
+            if let Ok(Some(host)) = handle.join() {
+                found_hosts.push(host);
+            }
+        }
+    }
+
+    found_hosts.sort_unstable();
+    found_hosts
+        .into_iter()
+        .map(|host| format!("{}.{}.{}.{}", prefix[0], prefix[1], prefix[2], host))
+        .collect()
+}
+
+/// Translate a `PairError` into a clear, plain-English message for end users.
+pub fn friendly_pair_error(err: &PairError) -> String {
+    match err {
+        PairError::InvalidAddr(_) => {
+            "Please enter a valid Kindle IP address and port (for example, 192.168.1.42 and 8787)."
+                .to_string()
+        }
+        PairError::InvalidPin => {
+            "Invalid pairing PIN. Enter the 6-digit PIN shown on your Kindle.".to_string()
+        }
+        PairError::PayloadTooLarge { got } => {
+            format!("The credential file is too large ({got} bytes; maximum is {MAX_PAYLOAD_BYTES} bytes).")
+        }
+        PairError::EmptyPayload => {
+            "The credential file is empty. Regenerate it and try again.".to_string()
+        }
+        PairError::Io(io_err) => match io_err.kind() {
+            ErrorKind::ConnectionRefused => {
+                "Could not reach the Kindle pairing server. Tap Receive Key (Pairing Server) in KUAL and try again."
+                    .to_string()
+            }
+            ErrorKind::TimedOut => {
+                "Connection timed out — check that your Kindle and computer are on the same Wi-Fi network."
+                    .to_string()
+            }
+            ErrorKind::ConnectionReset | ErrorKind::UnexpectedEof => {
+                "The Kindle closed the connection unexpectedly. Restart the pairing server in KUAL and try again."
+                    .to_string()
+            }
+            ErrorKind::NotFound => {
+                "Could not find the credential file on this computer.".to_string()
+            }
+            ErrorKind::PermissionDenied => {
+                "Permission denied while reading the credential file or opening the network connection."
+                    .to_string()
+            }
+            _ => format!("Network or file error: {io_err}"),
+        },
+        PairError::Rejected { status, body } => match *status {
+            403 => "Incorrect 6-digit pairing PIN. Check the PIN shown on your Kindle.".to_string(),
+            400 => "The Kindle rejected the payload size or request format.".to_string(),
+            404 => "The Kindle pairing server did not recognize this pairing endpoint.".to_string(),
+            0 => "Received an invalid response from the Kindle pairing server. Make sure it is still running in KUAL and try again.".to_string(),
+            _ if !body.trim().is_empty() => {
+                format!("The Kindle rejected the pairing request (HTTP {status}): {}", body.trim())
+            }
+            _ => format!("The Kindle rejected the pairing request (HTTP {status})."),
+        },
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::net::TcpListener;
-    use std::thread;
 
     #[test]
     fn test_pair_upload_valid_and_invalid_pin() {
@@ -134,9 +243,19 @@ mod tests {
         let port = listener.local_addr().unwrap().port();
         let server = thread::spawn(move || {
             let (mut conn, _) = listener.accept().unwrap();
+            let mut req = Vec::new();
             let mut buf = [0u8; 2048];
-            let n = conn.read(&mut buf).unwrap();
-            let req = String::from_utf8_lossy(&buf[..n]);
+            loop {
+                let n = conn.read(&mut buf).unwrap();
+                if n == 0 {
+                    break;
+                }
+                req.extend_from_slice(&buf[..n]);
+                if req.windows(11).any(|w| w == b"paired_at=1") {
+                    break;
+                }
+            }
+            let req = String::from_utf8_lossy(&req);
             assert!(req.starts_with("POST /seed HTTP/1.1"));
             assert!(req.contains("X-Pair-PIN: 123456"));
             assert!(req.ends_with("paired_at=1"));
@@ -152,5 +271,43 @@ mod tests {
             .unwrap();
         assert_eq!(ok, "OK");
         server.join().unwrap();
+    }
+
+    #[test]
+    fn test_friendly_pair_error_and_scan_port_zero() {
+        let pin_msg = friendly_pair_error(&PairError::InvalidPin);
+        assert!(pin_msg.contains("6-digit PIN"));
+
+        let rejected_403 = friendly_pair_error(&PairError::Rejected {
+            status: 403,
+            body: "forbidden".to_string(),
+        });
+        assert_eq!(
+            rejected_403,
+            "Incorrect 6-digit pairing PIN. Check the PIN shown on your Kindle."
+        );
+
+        let rejected_400 = friendly_pair_error(&PairError::Rejected {
+            status: 400,
+            body: "bad".to_string(),
+        });
+        assert_eq!(
+            rejected_400,
+            "The Kindle rejected the payload size or request format."
+        );
+
+        let refused = friendly_pair_error(&PairError::Io(std::io::Error::new(
+            ErrorKind::ConnectionRefused,
+            "refused",
+        )));
+        assert!(refused.contains("KUAL"));
+
+        let timed_out = friendly_pair_error(&PairError::Io(std::io::Error::new(
+            ErrorKind::TimedOut,
+            "timeout",
+        )));
+        assert!(timed_out.contains("Wi-Fi"));
+
+        assert!(scan_pairing_subnet(0).is_empty());
     }
 }
