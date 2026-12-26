@@ -156,6 +156,17 @@ findmykindle/
 └── tests/test_derive.c             # Host CLI verifier for derive_p224.c
 ```
 
+## Device Compatibility
+
+| Status | Models | Notes |
+| --- | --- | --- |
+| **Verified** | **Kindle Paperwhite 5** (11th Gen, `MT8110` / `5.18.2`) | Tested live (`19h+`, 0 crashes, ~`1.3%/day` TX). See [docs/BATTERY_IMPACT.md](docs/BATTERY_IMPACT.md). |
+| **Likely (untested)** | PW5 SE, Basic 11th Gen (2022/2024), PW6 (12th Gen), Scribe, Colorsoft | MediaTek `MT8110` / `MT8113` with Bluetooth. Verify `/dev/stpbt` first. |
+| **Needs backend work** | PW4, Basic 10th Gen, Oasis 2/3 | Older NXP/Freescale Bluetooth (not MediaTek `/dev/stpbt`). |
+| **Unsupported** | Non-BT & non-jailbroken Kindles | No BLE radio or no root access. |
+
+See [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) for full details and the 3-command check to test your device.
+
 ## Notes & Caveats
 
 - **Exclusive `/dev/stpbt` access:** `btmanagerd` holds `/dev/stpbt` open exclusively, so each burst temporarily stops `acsbtfd` and `btmanagerd`, then restarts them afterward.
