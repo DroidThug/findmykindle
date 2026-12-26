@@ -1,5 +1,5 @@
 use clap::{Parser, Subcommand};
-use findmykindle_core::ssh::KindleClient;
+use findmykindle_core::pair::{pair_upload_file, PairKind, DEFAULT_PAIR_PORT};
 use findmykindle_core::{keygen, seed};
 use std::path::PathBuf;
 
@@ -24,43 +24,24 @@ enum Commands {
         #[arg(long, default_value = "findmy_seed.txt")]
         out: PathBuf,
     },
-    /// Quick recon check on the Kindle over native SSH
-    CheckKindle {
-        #[arg(long, default_value = "192.168.0.242")]
+    /// Send findmy_seed.txt or haystack.key to the Kindle's one-shot HTTP pairing server
+    Pair {
+        /// Kindle IP address or hostname shown on screen
+        #[arg(long)]
         host: String,
-        #[arg(long, default_value = "2222")]
+        /// Pairing server port (default: 8787)
+        #[arg(long, default_value_t = DEFAULT_PAIR_PORT)]
         port: u16,
-        #[arg(long, default_value = "root")]
-        user: String,
-        #[arg(long, default_value = "")]
-        password: String,
+        /// 6-digit one-time PIN shown on the Kindle
+        #[arg(long)]
+        pin: String,
+        /// Credential type: "seed" or "key"
+        #[arg(long, default_value = "seed")]
+        kind: String,
+        /// Local file path to send
+        #[arg(long)]
+        file: PathBuf,
     },
-    /// Deploy haystack_beacon and the KUAL extension to the Kindle over native SSH/SCP
-    Deploy {
-        #[arg(long, default_value = "192.168.0.242")]
-        host: String,
-        #[arg(long, default_value = "2222")]
-        port: u16,
-        #[arg(long, default_value = "root")]
-        user: String,
-        #[arg(long, default_value = "")]
-        password: String,
-        #[arg(long, default_value = "haystack_beacon")]
-        binary: PathBuf,
-        #[arg(long, default_value = "extensions/kindle_findmy")]
-        kual_dir: PathBuf,
-    },
-}
-
-fn connect_kindle(host: &str, port: u16, user: &str, password: &str) -> KindleClient {
-    let addr = format!("{host}:{port}");
-    match KindleClient::connect(&addr, user, password) {
-        Ok(c) => c,
-        Err(e) => {
-            eprintln!("SSH connect failed ({addr}): {e}");
-            std::process::exit(1);
-        }
-    }
 }
 
 fn main() {
@@ -72,7 +53,11 @@ fn main() {
                 eprintln!("Error: {e}");
                 std::process::exit(1);
             }
-            println!("Wrote {}/kindle.keys and {}/haystack.key", out.display(), out.display());
+            println!(
+                "Wrote {}/kindle.keys and {}/haystack.key",
+                out.display(),
+                out.display()
+            );
             println!("BLE MAC: {}", key.ble_mac);
         }
         Commands::ExportSeed { tracker, out } => {
@@ -89,27 +74,28 @@ fn main() {
             }
             println!("Wrote {} (paired_at={})", out.display(), rec.paired_at_unix);
         }
-        Commands::CheckKindle { host, port, user, password } => {
-            let client = connect_kindle(&host, port, &user, &password);
-            match client.check_kindle() {
-                Ok(out) => print!("{out}"),
+        Commands::Pair {
+            host,
+            port,
+            pin,
+            kind,
+            file,
+        } => {
+            let pair_kind = match kind.as_str() {
+                "seed" => PairKind::Seed,
+                "key" => PairKind::Key,
+                other => {
+                    eprintln!("Error: unknown --kind '{other}' (expected 'seed' or 'key')");
+                    std::process::exit(1);
+                }
+            };
+            match pair_upload_file(&host, port, &pin, pair_kind, &file) {
+                Ok(msg) => println!("{msg}"),
                 Err(e) => {
-                    eprintln!("Error: {e}");
+                    eprintln!("Pairing failed: {e}");
                     std::process::exit(1);
                 }
             }
-        }
-        Commands::Deploy { host, port, user, password, binary, kual_dir } => {
-            let client = connect_kindle(&host, port, &user, &password);
-            if let Err(e) = client.upload_file(&binary, "/mnt/us/haystack_beacon", 0o755) {
-                eprintln!("Binary upload failed: {e}");
-                std::process::exit(1);
-            }
-            if let Err(e) = client.upload_dir(&kual_dir, "/mnt/us/extensions/kindle_findmy") {
-                eprintln!("KUAL extension upload failed: {e}");
-                std::process::exit(1);
-            }
-            println!("Deployed haystack_beacon and KUAL extension to {host}:{port}");
         }
     }
 }

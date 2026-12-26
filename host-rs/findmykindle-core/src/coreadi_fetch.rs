@@ -40,18 +40,49 @@ fn sha256_hex(data: &[u8]) -> String {
 }
 
 fn write_atomic_0600(target: &Path, bytes: &[u8]) -> Result<(), CoreAdiFetchError> {
-    if let Some(parent) = target.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
-    let tmp = target.with_extension("x86_64.partial");
-    std::fs::write(&tmp, bytes)?;
+    use std::fs::OpenOptions;
+    use std::io::Write;
+    let parent = target.parent().unwrap_or_else(|| Path::new("."));
+    let parent = if parent.as_os_str().is_empty() {
+        Path::new(".")
+    } else {
+        parent
+    };
+    std::fs::create_dir_all(parent)?;
+
+    let file_name = target
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("coreadi");
+    let mut rnd = [0u8; 8];
+    rand_core::RngCore::fill_bytes(&mut rand_core::OsRng, &mut rnd);
+    let tmp = parent.join(format!(".{file_name}.{}.partial", hex::encode(rnd)));
+
+    let mut opts = OpenOptions::new();
+    opts.write(true).create_new(true);
     #[cfg(unix)]
     {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600));
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
     }
-    std::fs::rename(&tmp, target)?;
-    Ok(())
+    let mut f = opts.open(&tmp)?;
+
+    let write_res = (|| -> Result<(), CoreAdiFetchError> {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            f.set_permissions(std::fs::Permissions::from_mode(0o600))?;
+        }
+        f.write_all(bytes)?;
+        f.sync_all()?;
+        drop(f);
+        std::fs::rename(&tmp, target)?;
+        Ok(())
+    })();
+    if write_res.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    write_res
 }
 
 /// Extract the x86_64 slice from a Mach-O universal ("fat") binary.
@@ -78,7 +109,10 @@ pub fn extract_x86_64_slice(fat: &[u8]) -> Result<Vec<u8>, CoreAdiFetchError> {
 /// Extract a single file from an `odc` cpio archive (`070707` magic).
 pub fn file_from_odc_cpio(cpio: &[u8], wanted: &str) -> Result<Vec<u8>, CoreAdiFetchError> {
     let mut pos = 0usize;
-    while pos + 76 <= cpio.len() {
+    while let Some(hdr_end) = pos.checked_add(76) {
+        if hdr_end > cpio.len() {
+            break;
+        }
         if &cpio[pos..pos + 6] != b"070707" {
             return Err(CoreAdiFetchError::Archive(format!(
                 "not an odc cpio archive at offset {pos}"
@@ -86,26 +120,31 @@ pub fn file_from_odc_cpio(cpio: &[u8], wanted: &str) -> Result<Vec<u8>, CoreAdiF
         }
         let name_size_s = std::str::from_utf8(&cpio[pos + 59..pos + 65])
             .map_err(|_| CoreAdiFetchError::Archive("invalid cpio name_size".into()))?;
-        let file_size_s = std::str::from_utf8(&cpio[pos + 65..pos + 76])
+        let file_size_s = std::str::from_utf8(&cpio[pos + 65..hdr_end])
             .map_err(|_| CoreAdiFetchError::Archive("invalid cpio file_size".into()))?;
         let name_size = usize::from_str_radix(name_size_s, 8)
             .map_err(|_| CoreAdiFetchError::Archive("bad octal cpio name_size".into()))?;
         let file_size = usize::from_str_radix(file_size_s, 8)
             .map_err(|_| CoreAdiFetchError::Archive("bad octal cpio file_size".into()))?;
-        let data_start = pos + 76 + name_size;
-        if data_start > cpio.len() || name_size == 0 || data_start + file_size > cpio.len() {
+        let data_start = hdr_end
+            .checked_add(name_size)
+            .ok_or_else(|| CoreAdiFetchError::Archive("cpio entry offset overflow".into()))?;
+        let next_pos = data_start
+            .checked_add(file_size)
+            .ok_or_else(|| CoreAdiFetchError::Archive("cpio entry size overflow".into()))?;
+        if data_start > cpio.len() || name_size == 0 || next_pos > cpio.len() {
             return Err(CoreAdiFetchError::Archive("truncated cpio entry".into()));
         }
-        let raw_name = std::str::from_utf8(&cpio[pos + 76..data_start - 1])
+        let raw_name = std::str::from_utf8(&cpio[hdr_end..data_start - 1])
             .map_err(|_| CoreAdiFetchError::Archive("non-UTF8 cpio name".into()))?;
         let name = raw_name.strip_prefix("./").unwrap_or(raw_name);
         if name == "TRAILER!!!" {
             break;
         }
         if name == wanted && file_size > 0 {
-            return Ok(cpio[data_start..data_start + file_size].to_vec());
+            return Ok(cpio[data_start..next_pos].to_vec());
         }
-        pos = data_start + file_size;
+        pos = next_pos;
     }
     Err(CoreAdiFetchError::Archive(format!("{wanted} not found in installer payload")))
 }
@@ -182,11 +221,12 @@ pub async fn ensure_coreadi(target: &Path, url: &str) -> Result<bool, CoreAdiFet
 
     let range_header = format!("bytes={}-{}", PAYLOAD_OFFSET, PAYLOAD_OFFSET + PAYLOAD_LENGTH as u64 - 1);
     let client = reqwest::Client::builder()
+        .https_only(true)
         .timeout(std::time::Duration::from_secs(60))
         .build()
         .map_err(|e| CoreAdiFetchError::Network(e.to_string()))?;
 
-    let resp = client
+    let mut resp = client
         .get(url)
         .header("Range", range_header)
         .send()
@@ -198,10 +238,29 @@ pub async fn ensure_coreadi(target: &Path, url: &str) -> Result<bool, CoreAdiFet
         return Err(CoreAdiFetchError::UnexpectedStatus(status));
     }
 
-    let payload = resp
-        .bytes()
+    let max_bytes = PAYLOAD_LENGTH.saturating_add(1);
+    let mut payload = Vec::with_capacity(PAYLOAD_LENGTH);
+    while let Some(chunk) = resp
+        .chunk()
         .await
-        .map_err(|e| CoreAdiFetchError::Network(e.to_string()))?;
+        .map_err(|e| CoreAdiFetchError::Network(e.to_string()))?
+    {
+        let remaining = max_bytes.saturating_sub(payload.len());
+        if chunk.len() > remaining {
+            payload.extend_from_slice(&chunk[..remaining]);
+            return Err(CoreAdiFetchError::BadLength {
+                expected: PAYLOAD_LENGTH,
+                got: max_bytes,
+            });
+        }
+        payload.extend_from_slice(&chunk);
+        if payload.len() >= max_bytes {
+            return Err(CoreAdiFetchError::BadLength {
+                expected: PAYLOAD_LENGTH,
+                got: payload.len(),
+            });
+        }
+    }
     if payload.len() != PAYLOAD_LENGTH {
         return Err(CoreAdiFetchError::BadLength {
             expected: PAYLOAD_LENGTH,

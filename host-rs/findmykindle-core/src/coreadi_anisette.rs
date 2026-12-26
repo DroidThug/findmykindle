@@ -67,6 +67,19 @@ fn random_uuid_v4_upper() -> String {
     )
 }
 
+/// Generate a 12-character recognizable virtual Mac serial (`FINDKINDLE` + 2 random alphanumeric).
+fn generate_serial() -> String {
+    use rand_core::{OsRng, RngCore};
+    const ALPHABET: &[u8] = b"ABCDEFGHJKLMNPQRSTUVWXYZ0123456789";
+    let mut b = [0u8; 2];
+    OsRng.fill_bytes(&mut b);
+    format!(
+        "FINDKINDLE{}{}",
+        ALPHABET[(b[0] as usize) % ALPHABET.len()] as char,
+        ALPHABET[(b[1] as usize) % ALPHABET.len()] as char,
+    )
+}
+
 /// Generate a fresh unprovisioned virtual machine `MachineFile` with random UUIDs
 /// and the patched `Mac OS X;13.1;22C65` client info.
 pub fn generate_fresh_machine() -> MachineFile {
@@ -79,7 +92,7 @@ pub fn generate_fresh_machine() -> MachineFile {
             device_id: random_uuid_v4_upper(),
             local_user_uuid: random_uuid_v4_upper(),
             client_info: crate::apple_anisette::DEFAULT_MAC_CLIENT_INFO.to_string(),
-            serial: None,
+            serial: Some(generate_serial()),
             routing: None,
             provisioned_at: None,
         },
@@ -155,11 +168,32 @@ pub fn open_session_with_coreadi(
 
 /// Generate a fresh virtual machine, provision it with Apple Grand Slam using `CoreADI`,
 /// and write the resulting `.machine.json` to `machine_out_path` (creating parent dirs).
+/// Refuses to overwrite an existing file at `machine_out_path`.
 pub async fn provision_and_save_machine(
     coreadi_path: &Path,
     machine_out_path: &Path,
 ) -> Result<i64, CoreAdiLoaderError> {
+    provision_and_save_machine_opt(coreadi_path, machine_out_path, false).await
+}
+
+/// Generate a fresh virtual machine, provision it with Apple Grand Slam using `CoreADI`,
+/// and atomically write the resulting `.machine.json` to `machine_out_path` (creating parent dirs).
+/// Returns an error if `machine_out_path` already exists and `overwrite` is `false`.
+pub async fn provision_and_save_machine_opt(
+    coreadi_path: &Path,
+    machine_out_path: &Path,
+    overwrite: bool,
+) -> Result<i64, CoreAdiLoaderError> {
     use crate::apple::anisette::{provision_new_machine, DS_ID};
+    use std::fs::OpenOptions;
+    use std::io::Write;
+
+    if machine_out_path.exists() && !overwrite {
+        return Err(CoreAdiLoaderError::Apple(format!(
+            "Already set up at {} — ready to sign in.",
+            machine_out_path.display()
+        )));
+    }
 
     let image = std::fs::read(coreadi_path).map_err(|source| CoreAdiLoaderError::Io {
         path: coreadi_path.display().to_string(),
@@ -188,25 +222,66 @@ pub async fn provision_and_save_machine(
     machine.identity.provisioned_at = Some(now);
     machine.store_export = store_export;
 
-    if let Some(parent) = machine_out_path.parent() {
-        std::fs::create_dir_all(parent).map_err(|source| CoreAdiLoaderError::Io {
-            path: parent.display().to_string(),
-            source,
-        })?;
+    let parent = machine_out_path.parent().unwrap_or_else(|| Path::new("."));
+    let parent = if parent.as_os_str().is_empty() {
+        Path::new(".")
+    } else {
+        parent
+    };
+    std::fs::create_dir_all(parent).map_err(|source| CoreAdiLoaderError::Io {
+        path: parent.display().to_string(),
+        source,
+    })?;
+
+    let file_name = machine_out_path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("machine.json");
+    let mut rnd = [0u8; 8];
+    rand_core::RngCore::fill_bytes(&mut rand_core::OsRng, &mut rnd);
+    let tmp = parent.join(format!(".{file_name}.{}.tmp", hex::encode(rnd)));
+
+    let mut opts = OpenOptions::new();
+    opts.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
     }
-    let tmp = machine_out_path.with_extension("json.tmp");
-    std::fs::write(&tmp, machine.to_json()).map_err(|source| CoreAdiLoaderError::Io {
+    let mut f = opts.open(&tmp).map_err(|source| CoreAdiLoaderError::Io {
         path: tmp.display().to_string(),
         source,
     })?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600));
+
+    let write_res = (|| -> Result<(), CoreAdiLoaderError> {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            f.set_permissions(std::fs::Permissions::from_mode(0o600))
+                .map_err(|source| CoreAdiLoaderError::Io {
+                    path: tmp.display().to_string(),
+                    source,
+                })?;
+        }
+        f.write_all(machine.to_json().as_bytes())
+            .map_err(|source| CoreAdiLoaderError::Io {
+                path: tmp.display().to_string(),
+                source,
+            })?;
+        f.sync_all().map_err(|source| CoreAdiLoaderError::Io {
+            path: tmp.display().to_string(),
+            source,
+        })?;
+        drop(f);
+        std::fs::rename(&tmp, machine_out_path).map_err(|source| CoreAdiLoaderError::Io {
+            path: machine_out_path.display().to_string(),
+            source,
+        })?;
+        Ok(())
+    })();
+    if write_res.is_err() {
+        let _ = std::fs::remove_file(&tmp);
     }
-    std::fs::rename(&tmp, machine_out_path).map_err(|source| CoreAdiLoaderError::Io {
-        path: machine_out_path.display().to_string(),
-        source,
-    })?;
+    write_res?;
     Ok(routing)
 }

@@ -73,6 +73,22 @@ fn map_login_result(res: LoginResult) -> LoginResultDto {
     }
 }
 
+fn resolve_apple_paths(
+    coreadi_path: Option<String>,
+    machine_path: Option<String>,
+) -> (String, String) {
+    let dir = default_app_data_dir();
+    let coreadi = coreadi_path
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| dir.join("CoreADI.x86_64").display().to_string());
+    let machine = machine_path
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| dir.join("machine.json").display().to_string());
+    (coreadi, machine)
+}
+
 #[tauri::command]
 pub fn apple_local_setup_status() -> LocalAppleSetupStatus {
     let dir = default_app_data_dir();
@@ -81,11 +97,7 @@ pub fn apple_local_setup_status() -> LocalAppleSetupStatus {
 
 #[tauri::command]
 pub async fn apple_fetch_coreadi(coreadi_path: Option<String>) -> Result<String, String> {
-    let dir = default_app_data_dir();
-    let target = coreadi_path
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| dir.join("CoreADI.x86_64").display().to_string());
+    let (target, _) = resolve_apple_paths(coreadi_path, None);
     let fetched = ensure_coreadi(Path::new(&target), DMG_URL)
         .await
         .map_err(|e| e.to_string())?;
@@ -103,11 +115,7 @@ pub fn apple_import_coreadi(
     src_path: String,
     coreadi_path: Option<String>,
 ) -> Result<String, String> {
-    let dir = default_app_data_dir();
-    let target = coreadi_path
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| dir.join("CoreADI.x86_64").display().to_string());
+    let (target, _) = resolve_apple_paths(coreadi_path, None);
     let size = import_coreadi_from_file(Path::new(&src_path), Path::new(&target))
         .map_err(|e| e.to_string())?;
     Ok(format!(
@@ -120,15 +128,7 @@ pub async fn apple_provision_machine(
     coreadi_path: Option<String>,
     machine_path: Option<String>,
 ) -> Result<String, String> {
-    let dir = default_app_data_dir();
-    let coreadi = coreadi_path
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| dir.join("CoreADI.x86_64").display().to_string());
-    let machine = machine_path
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| dir.join("machine.json").display().to_string());
+    let (coreadi, machine) = resolve_apple_paths(coreadi_path, machine_path);
 
     if !Path::new(&coreadi).is_file() {
         return Err(format!(
@@ -154,15 +154,7 @@ pub async fn apple_login(
     timezone: Option<String>,
     locale: Option<String>,
 ) -> Result<LoginResultDto, String> {
-    let dir = default_app_data_dir();
-    let coreadi = coreadi_path
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| dir.join("CoreADI.x86_64").display().to_string());
-    let machine = machine_path
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| dir.join("machine.json").display().to_string());
+    let (coreadi, machine) = resolve_apple_paths(coreadi_path, machine_path);
 
     if !Path::new(&coreadi).is_file() {
         return Err(format!(
@@ -184,16 +176,15 @@ pub async fn apple_login(
     )
     .map_err(|e| e.to_string())?;
 
-    {
-        let mut guard = state.session.lock().map_err(|_| "lock poisoned")?;
-        *guard = Some(session.clone());
-    }
-
     let mut pw = password.into_bytes();
     let res = session.login(&username, &mut pw, true).await;
     zeroize_password(&mut pw);
     match res {
-        Ok(login_res) => Ok(map_login_result(login_res)),
+        Ok(login_res) => {
+            let mut guard = state.session.lock().map_err(|_| "lock poisoned")?;
+            *guard = Some(session);
+            Ok(map_login_result(login_res))
+        }
         Err(e) => Err(e.to_string()),
     }
 }
@@ -298,9 +289,17 @@ pub async fn apple_beacon_register(
     let save_url = build_record_save_url(gateway);
 
     // Fetch live BeaconStore baseline record IDs (read-only).
+    const MAX_SYNC_PAGES: usize = 50;
     let mut baseline_ids: Vec<String> = Vec::new();
     let mut token: Option<Vec<u8>> = None;
+    let mut pages = 0usize;
     loop {
+        pages += 1;
+        if pages > MAX_SYNC_PAGES {
+            return Err(format!(
+                "BeaconStore sync exceeded max page limit ({MAX_SYNC_PAGES})."
+            ));
+        }
         let page = ck
             .record_sync("BeaconStore", token.clone(), None)
             .await
@@ -319,6 +318,9 @@ pub async fn apple_beacon_register(
         }
         if page.complete() || page.continuation_token.is_none() {
             break;
+        }
+        if page.continuation_token == token {
+            return Err("BeaconStore sync returned a repeating continuation token.".into());
         }
         token = page.continuation_token;
     }

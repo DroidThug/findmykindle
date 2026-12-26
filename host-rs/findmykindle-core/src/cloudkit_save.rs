@@ -251,6 +251,67 @@ pub fn verify_registration_readback(
     Ok(())
 }
 
+/// Send a CREATE-only gzipped `RecordSaveRequest` over HTTPS to CloudKit.
+///
+/// Marks `journal.creation_attempted` *before* transmitting each record ID so rollback guards
+/// always know which IDs may have been created remotely.
+pub async fn send_record_save_create_only(
+    database_gateway_url: &str,
+    user_id: &str,
+    cloudkit_token: &str,
+    cloudkit_client_info: &str,
+    anisette_headers: &std::collections::BTreeMap<String, String>,
+    zone_protection_info_tag: &str,
+    prepared: &mut PreparedRegistration,
+) -> Result<Vec<(String, u16)>, BeaconStoreError> {
+    let url = build_record_save_url(database_gateway_url);
+    let hdr_pairs = build_record_save_headers(
+        user_id,
+        cloudkit_token,
+        cloudkit_client_info,
+        anisette_headers,
+    );
+
+    let client = reqwest::Client::builder()
+        .https_only(true)
+        .timeout(std::time::Duration::from_secs(30))
+        .build()
+        .map_err(|e| BeaconStoreError::Crypto(format!("HTTP client error: {e}")))?;
+
+    let items: [(&str, &[u8]); 2] = [
+        (&prepared.identity.record_id, &prepared.master_record_bytes),
+        (&prepared.identity.naming_id, &prepared.naming_record_bytes),
+    ];
+
+    let mut statuses = Vec::with_capacity(2);
+    for (rec_id, rec_bytes) in items {
+        let op = encode_single_record_save_request(rec_bytes, zone_protection_info_tag);
+        let body = encode_delimited_gzip(&op)
+            .map_err(|e| BeaconStoreError::Crypto(format!("gzip framing error: {e}")))?;
+
+        if !prepared.journal.creation_attempted.iter().any(|id| id == rec_id) {
+            prepared.journal.creation_attempted.push(rec_id.to_string());
+        }
+
+        let mut req = client.post(&url).body(body);
+        for (k, v) in &hdr_pairs {
+            req = req.header(k.as_str(), v.as_str());
+        }
+        let resp = req
+            .send()
+            .await
+            .map_err(|e| BeaconStoreError::Crypto(format!("record_save request failed: {e}")))?;
+        let status = resp.status().as_u16();
+        statuses.push((rec_id.to_string(), status));
+        if !(200..300).contains(&status) {
+            return Err(BeaconStoreError::Crypto(format!(
+                "CloudKit record_save rejected {rec_id}: HTTP {status}"
+            )));
+        }
+    }
+    Ok(statuses)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

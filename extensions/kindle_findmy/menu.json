@@ -60,8 +60,15 @@
                     "params": "/mnt/us/extensions/kindle_findmy/bin/control.sh stop"
                 },
                 {
-                    "name": "Status",
+                    "name": "Receive Key (Pairing Server)",
                     "priority": 6,
+                    "exitmenu": false,
+                    "action": "/bin/sh",
+                    "params": "/mnt/us/extensions/kindle_findmy/bin/pair_server.sh"
+                },
+                {
+                    "name": "Status",
+                    "priority": 7,
                     "exitmenu": false,
                     "action": "/bin/sh",
                     "params": "/mnt/us/extensions/kindle_findmy/bin/control.sh status"

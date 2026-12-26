@@ -11,5 +11,5 @@ pub mod coreadi_anisette;
 #[cfg(feature = "apple-core")]
 pub mod coreadi_fetch;
 pub mod keygen;
+pub mod pair;
 pub mod seed;
-pub mod ssh;

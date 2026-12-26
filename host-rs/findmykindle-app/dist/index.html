@@ -29,7 +29,15 @@
       min-height: 100vh;
     }
     .shell { max-width: 680px; margin: 0 auto; }
-    .header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 18px; }
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 18px;
+      gap: 12px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand svg { display: block; flex-shrink: 0; }
     .header h1 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
     .header span { font-size: 12px; color: var(--muted); }
 
@@ -41,11 +49,14 @@
       border: 1px solid var(--border);
       background: var(--card);
       font-size: 12px;
+      font-weight: 500;
       color: var(--muted);
       text-align: center;
       cursor: pointer;
       user-select: none;
+      width: 100%;
     }
+    .step-pill:hover { background: var(--card-hover); filter: none; }
     .step-pill.active { border-color: var(--accent); background: var(--accent-soft); color: var(--text); font-weight: 600; }
     .step-pill.done { border-color: rgba(52, 211, 153, 0.45); color: var(--ok); }
 
@@ -56,7 +67,7 @@
       padding: 22px;
       margin-bottom: 14px;
     }
-    .card h2 { margin: 0 0 6px; font-size: 17px; }
+    .card h2 { margin: 0 0 6px; font-size: 17px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .card p.desc { margin: 0 0 18px; font-size: 13px; color: var(--muted); line-height: 1.5; }
 
     /* Mode cards */
@@ -66,12 +77,17 @@
       border-radius: 12px;
       padding: 16px;
       background: #101319;
+      color: var(--text);
+      text-align: left;
+      font-weight: 400;
       cursor: pointer;
       transition: border-color 0.15s, background 0.15s;
+      width: 100%;
+      display: block;
     }
-    .mode-card:hover { background: var(--card-hover); }
+    .mode-card:hover { background: var(--card-hover); filter: none; }
     .mode-card.selected { border-color: var(--accent); background: var(--accent-soft); }
-    .mode-title { font-size: 14px; font-weight: 600; margin-bottom: 4px; display: flex; align-items: center; gap: 6px; }
+    .mode-title { font-size: 14px; font-weight: 600; margin-bottom: 4px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
     .badge {
       font-size: 10px;
       padding: 2px 6px;
@@ -81,11 +97,14 @@
       font-weight: 600;
     }
     .badge.warn { background: rgba(251, 191, 36, 0.14); color: #fbbf24; }
+    .badge.err { background: rgba(248, 113, 113, 0.14); color: var(--err); }
+    .badge.info { background: var(--accent-soft); color: #a8c7ff; }
+    .badge.muted { background: #232834; color: var(--muted); }
     .mode-desc { font-size: 12px; color: var(--muted); line-height: 1.45; }
 
     .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
     label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--muted); }
-    input {
+    input, select {
       background: #0b0d11;
       color: var(--text);
       border: 1px solid var(--border);
@@ -94,16 +113,13 @@
       font-size: 13px;
       outline: none;
     }
-    select {
-      background: #0b0d11;
-      color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 9px 11px;
-      font-size: 13px;
-      outline: none;
-    }
+    input::placeholder { color: #5b6476; }
     input:focus, select:focus { border-color: var(--accent); }
+
+    :focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
 
     .subpanel {
       border: 1px solid var(--border);
@@ -122,9 +138,6 @@
     }
     .subpanel-title { font-size: 13px; font-weight: 600; color: var(--text); }
     .subpanel-note { font-size: 12px; color: var(--muted); margin: 0 0 10px; line-height: 1.45; }
-    .badge.err { background: rgba(248, 113, 113, 0.14); color: var(--err); }
-    .badge.info { background: var(--accent-soft); color: #a8c7ff; }
-    .badge.muted { background: #232834; color: var(--muted); }
     .inline-row { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 10px; }
     .inline-row label { flex: 1; min-width: 160px; }
     button.sm { padding: 7px 11px; font-size: 12px; }
@@ -149,9 +162,12 @@
     button.ghost { background: transparent; color: var(--muted); padding: 9px 10px; }
     button:disabled { opacity: 0.45; cursor: not-allowed; }
 
-    .status-box {
+    .status-wrap {
+      position: relative;
       margin-top: 14px;
-      padding: 12px 14px;
+    }
+    .status-box {
+      padding: 12px 68px 12px 14px;
       border-radius: 10px;
       border: 1px solid var(--border);
       background: #0b0d11;
@@ -159,10 +175,20 @@
       font-size: 12px;
       line-height: 1.5;
       white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      max-height: 220px;
+      overflow-y: auto;
       color: var(--muted);
     }
     .status-box.ok { border-color: rgba(52, 211, 153, 0.4); color: var(--ok); }
     .status-box.err { border-color: rgba(248, 113, 113, 0.45); color: var(--err); }
+    .copy-btn {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      padding: 4px 8px;
+      font-size: 11px;
+    }
 
     .hidden { display: none; }
     .checklist { list-style: none; padding: 0; margin: 0 0 14px; display: grid; gap: 8px; }
@@ -173,49 +199,53 @@
       background: #101319;
       font-size: 13px;
     }
-    .mac-pill {
-      display: inline-block;
-      margin-top: 8px;
-      padding: 5px 10px;
-      border-radius: 8px;
-      background: var(--accent-soft);
-      color: #a8c7ff;
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 13px;
+    .checklist li.done {
+      border-color: rgba(52, 211, 153, 0.4);
+      color: var(--ok);
+    }
+
+    @media (max-width: 600px) {
+      body { padding: 18px 14px; }
+      .stepper { grid-template-columns: repeat(2, 1fr); }
+      .modes, .grid2 { grid-template-columns: 1fr; }
+      .header { flex-direction: column; align-items: flex-start; gap: 4px; }
     }
   </style>
 </head>
 <body>
   <div class="shell">
     <div class="header">
-      <h1>findmykindle</h1>
+      <div class="brand">
+        <img src="logo.png" width="32" height="32" alt="findmykindle" style="border-radius: 8px; display: block;" />
+        <h1>findmykindle</h1>
+      </div>
       <span>Setup Wizard · v0.1.0</span>
     </div>
 
-    <div class="stepper">
-      <div class="step-pill active" id="pill-1" onclick="goStep(1)">1. Mode</div>
-      <div class="step-pill" id="pill-2" onclick="goStep(2)">2. Keys</div>
-      <div class="step-pill" id="pill-3" onclick="goStep(3)">3. Kindle</div>
-      <div class="step-pill" id="pill-4" onclick="goStep(4)">4. Ready</div>
+    <div class="stepper" role="navigation" aria-label="Setup steps">
+      <button type="button" class="step-pill active" id="pill-1" aria-current="step" data-onclick="goStep(1)">1. Mode</button>
+      <button type="button" class="step-pill" id="pill-2" data-onclick="goStep(2)">2. Keys</button>
+      <button type="button" class="step-pill" id="pill-3" data-onclick="goStep(3)">3. Kindle</button>
+      <button type="button" class="step-pill" id="pill-4" data-onclick="goStep(4)">4. Ready</button>
     </div>
 
     <!-- Step 1: Mode -->
     <div class="card" id="step-1">
       <h2>Choose how you want to track your Kindle</h2>
-      <p class="desc">Both modes use on-device BLE advertising over <code>/dev/stpbt</code> with live battery reporting.</p>
+      <p class="desc">Both modes broadcast a Bluetooth beacon from your Kindle with live battery reporting.</p>
       <div class="modes">
-        <div class="mode-card selected" id="mode-oh" onclick="selectMode('oh')">
+        <button type="button" class="mode-card selected" id="mode-oh" aria-pressed="true" data-onclick="selectMode('oh')">
           <div class="mode-title">OpenHaystack <span class="badge">Recommended</span></div>
-          <div class="mode-desc">No Apple ID required. Generate a local P-224 keypair and track your Kindle in <b>OpenTagViewer</b> (Android) or <b>go-haystack</b>.</div>
-        </div>
-        <div class="mode-card" id="mode-bs" onclick="selectMode('bs')">
+          <div class="mode-desc">No Apple ID required. Create a private tracking key on this computer and view your Kindle in <b>OpenTagViewer</b> (Android) or <b>go-haystack</b>.</div>
+        </button>
+        <button type="button" class="mode-card" id="mode-bs" aria-pressed="false" data-onclick="selectMode('bs')">
           <div class="mode-title">Apple Find My <span class="badge warn">Optional</span></div>
-          <div class="mode-desc">Registers a <code>BeaconStore</code> item so your Kindle appears directly inside Apple's native Find My app.</div>
-        </div>
+          <div class="mode-desc">Sign in with your Apple ID so your Kindle can be tracked directly inside Apple's native Find My app.</div>
+        </button>
       </div>
       <div class="actions">
         <span></span>
-        <button onclick="goStep(2)">Continue →</button>
+        <button type="button" data-onclick="goStep(2)">Continue →</button>
       </div>
     </div>
 
@@ -223,56 +253,56 @@
     <div class="card hidden" id="step-2">
       <div id="keys-oh">
         <h2>Generate your tracking keys</h2>
-        <p class="desc">Creates <code>kindle.keys</code> (keep private for OpenTagViewer) and <code>haystack.key</code> (copied to your Kindle). Nothing leaves this computer.</p>
-        <button onclick="genKeys()">Generate P-224 Keypair</button>
+        <p class="desc">Creates a private key file for your viewer app and a matching beacon key for your Kindle. Everything stays on this computer.</p>
+        <button type="button" data-onclick="genKeys(this)">Generate Tracking Keys</button>
         <details>
           <summary>Advanced: output directory</summary>
-          <label>Output directory<input id="keyOut" value="." /></label>
+          <label>Output directory (writes <code>kindle.keys</code> and <code>haystack.key</code>)<input id="keyOut" value="." /></label>
         </details>
       </div>
 
       <div id="keys-bs" class="hidden">
-        <h2>Apple Find My (BeaconStore) <span class="badge muted" id="apple-feature-badge">checking…</span></h2>
-        <p class="desc" id="apple-backend-msg">Checking native apple-core backend...</p>
+        <h2>Apple Find My <span class="badge muted" id="apple-feature-badge">Checking…</span></h2>
+        <p class="desc" id="apple-backend-msg">Checking Apple Find My availability…</p>
 
         <div id="apple-session-panel" class="subpanel hidden">
           <div class="subpanel-head">
             <span class="subpanel-title">Apple Sign In</span>
-            <span class="badge muted" id="apple-session-badge">logged_out</span>
+            <span class="badge muted" id="apple-session-badge">Signed out</span>
           </div>
-          <p class="subpanel-note" id="apple-setup-status">Checking local CoreADI &amp; machine setup…</p>
+          <p class="subpanel-note" id="apple-setup-status">Checking local sign-in setup…</p>
           <div class="grid2">
             <label>Apple ID email<input id="apple-email" type="email" autocomplete="username" placeholder="you@icloud.com" /></label>
             <label>Password<input id="apple-password" type="password" autocomplete="current-password" /></label>
           </div>
           <div class="btn-row">
-            <button class="sm" onclick="appleLogin()">Sign In</button>
-            <button class="secondary sm" onclick="applePrepareAll()">Prepare Apple Find My</button>
-            <button class="secondary sm" onclick="appleRegisterBeacon()">Register in Find My</button>
-            <button class="secondary sm" onclick="appleRefreshState()">Refresh State</button>
-            <button class="secondary sm" onclick="appleSaveState()">Save Session</button>
-            <button class="ghost sm" onclick="appleLogout()">Log Out</button>
+            <button type="button" id="btn-apple-login" class="sm" data-onclick="appleLogin(this)">Sign In</button>
+            <button type="button" id="btn-apple-prepare" class="sm hidden" data-onclick="applePrepareAll(this)">Prepare Apple Find My</button>
+            <button type="button" id="btn-apple-check" class="secondary sm hidden" data-onclick="appleRegisterBeacon(this)">Check Find My Readiness</button>
+            <button type="button" id="btn-apple-refresh" class="secondary sm hidden" data-onclick="appleRefreshState(false, this)">Refresh State</button>
+            <button type="button" id="btn-apple-save" class="secondary sm hidden" data-onclick="appleSaveState(this)">Save Session</button>
+            <button type="button" id="btn-apple-logout" class="ghost sm hidden" data-onclick="appleLogout(this)">Log Out</button>
           </div>
           <details id="apple-2fa-details">
             <summary>Two-factor authentication (2FA)</summary>
             <div class="inline-row">
-              <button class="secondary sm" onclick="appleLoad2faMethods()">Load 2FA Methods</button>
+              <button type="button" class="secondary sm" data-onclick="appleLoad2faMethods(this)">Load 2FA Methods</button>
               <label>Method
                 <select id="apple-2fa-method">
                   <option value="">Load methods first…</option>
                 </select>
               </label>
-              <button class="secondary sm" onclick="appleSend2faCode()">Send Code</button>
+              <button type="button" class="secondary sm" data-onclick="appleSend2faCode(this)">Send Code</button>
             </div>
             <div class="inline-row">
               <label>Verification code
                 <input id="apple-2fa-code" placeholder="123456" autocomplete="one-time-code" />
               </label>
-              <button class="sm" onclick="appleSubmit2faCode()">Submit Code</button>
+              <button type="button" class="sm" data-onclick="appleSubmit2faCode(this)">Submit Code</button>
             </div>
           </details>
           <details>
-            <summary>Advanced: custom CoreADI / machine paths</summary>
+            <summary>Advanced: custom file paths</summary>
             <div class="grid2">
               <label>CoreADI.x86_64 path (optional)<input id="apple-coreadi" placeholder="Auto (app data dir)" /></label>
               <label>machine.json path (optional)<input id="apple-machine" placeholder="Auto (app data dir)" /></label>
@@ -280,56 +310,51 @@
           </details>
         </div>
 
-        <div class="subpanel">
-          <div class="subpanel-head">
-            <span class="subpanel-title">Export Seed (Fallback)</span>
-            <span class="badge info">Working</span>
-          </div>
-          <p class="subpanel-note">Working fallback until live <code>apple_login</code> + <code>BeaconStore</code> registration are wired. Converts <code>tracker.private.json</code> to <code>findmy_seed.txt</code>.</p>
+        <details class="subpanel">
+          <summary>Import existing tracker backup (optional)</summary>
+          <p class="subpanel-note" style="margin-top: 8px;">Convert an existing tracker backup into a Kindle seed file.</p>
           <div class="grid2">
-            <label>tracker.private.json<input id="trackerPath" value="esp32-findmy-integration/private/tracker.private.json" /></label>
+            <label>Tracker backup file<input id="trackerPath" value="" placeholder="e.g. tracker.private.json" /></label>
             <label>Output seed file<input id="seedOut" value="findmy_seed.txt" /></label>
           </div>
           <div class="btn-row">
-            <button onclick="exportSeed()">Export Seed</button>
-            <button class="secondary" onclick="checkAppleBackend()">Check apple-core</button>
+            <button type="button" data-onclick="exportSeed(this)">Export Seed</button>
           </div>
-        </div>
+        </details>
       </div>
 
-      <div id="key-status" class="status-box hidden"></div>
+      <div id="key-status-wrap" class="status-wrap hidden">
+        <div id="key-status" class="status-box"></div>
+        <button type="button" class="secondary sm copy-btn" data-onclick="copyStatus('key-status', this)">Copy</button>
+      </div>
       <div class="actions">
-        <button class="ghost" onclick="goStep(1)">← Back</button>
-        <button onclick="goStep(3)">Continue →</button>
+        <button type="button" class="ghost" data-onclick="goStep(1)">← Back</button>
+        <button type="button" data-onclick="goStep(3)">Continue →</button>
       </div>
     </div>
 
     <!-- Step 3: Kindle -->
     <div class="card hidden" id="step-3">
-      <h2>Connect & deploy to your Kindle</h2>
-      <p class="desc">Make sure SSH is running on your jailbroken Kindle (e.g., KOReader SSH on port <code>2222</code>).</p>
+      <h2>Send key to your Kindle</h2>
+      <p class="desc">First copy the KUAL extension to your Kindle over USB (if you haven't already), then tap <b>Receive Key (Pairing Server)</b> in KUAL and enter the IP and 6-digit PIN shown on screen.</p>
       <div class="grid2">
-        <label>Kindle IP / Host<input id="host" value="192.168.0.242" /></label>
-        <label>SSH Port<input id="port" type="number" value="2222" /></label>
-        <label>Username<input id="user" value="root" /></label>
-        <label>Password (blank if passwordless)<input id="password" type="password" value="" placeholder="Empty" /></label>
+        <label>Kindle IP address<input id="host" value="" placeholder="e.g. 192.168.1.50" /></label>
+        <label>6-digit Pairing PIN<input id="pairPin" value="" maxlength="6" placeholder="e.g. 482910" inputmode="numeric" /></label>
       </div>
       <details>
-        <summary>Advanced: artifact paths</summary>
-        <div class="grid2">
-          <label>haystack_beacon binary<input id="binPath" value="haystack_beacon" /></label>
-          <label>KUAL extension directory<input id="kualDir" value="extensions/kindle_findmy" /></label>
-        </div>
+        <summary>Advanced: pairing port</summary>
+        <label>Port<input id="port" type="number" min="1" max="65535" value="8787" /></label>
       </details>
       <div class="btn-row">
-        <button class="secondary" onclick="checkKindle()">Test Connection</button>
-        <button class="secondary" onclick="uploadCredential()">Upload Key / Seed</button>
-        <button onclick="deployKindle()">Deploy Extension</button>
+        <button type="button" data-onclick="uploadCredential(this)">Send Key to Kindle</button>
       </div>
-      <div id="kindle-status" class="status-box hidden"></div>
+      <div id="kindle-status-wrap" class="status-wrap hidden">
+        <div id="kindle-status" class="status-box"></div>
+        <button type="button" class="secondary sm copy-btn" data-onclick="copyStatus('kindle-status', this)">Copy</button>
+      </div>
       <div class="actions">
-        <button class="ghost" onclick="goStep(2)">← Back</button>
-        <button onclick="goStep(4)">Finish →</button>
+        <button type="button" class="ghost" data-onclick="goStep(2)">← Back</button>
+        <button type="button" data-onclick="goStep(4)">Finish →</button>
       </div>
     </div>
 
@@ -338,14 +363,14 @@
       <h2>You're ready to track</h2>
       <p class="desc">Complete these final steps on your Kindle:</p>
       <ul class="checklist">
-        <li>1. Copy your key (<code>haystack.key</code> → <code>/mnt/us/haystack.key</code> or <code>findmy_seed.txt</code> → <code>/var/local/findmy_seed.txt</code>).</li>
+        <li id="final-upload-status">1. Return to Step 3 to upload your key</li>
         <li>2. Open <b>KUAL → Kindle Find My → Enable (Burst mode)</b>.</li>
         <li>3. Default preset is <b>60s burst / 15m sleep</b> (configurable inside <b>Burst Preset</b>).</li>
-        <li id="final-viewer">4. Import <code>kindle.keys</code> into <b>OpenTagViewer</b> (Android) or <b>go-haystack</b>.</li>
+        <li id="final-viewer">4. Import your private key file into <b>OpenTagViewer</b> (Android) or <b>go-haystack</b>.</li>
       </ul>
       <div class="actions">
-        <button class="ghost" onclick="goStep(3)">← Back</button>
-        <button class="secondary" onclick="goStep(1)">Start Over</button>
+        <button type="button" class="ghost" data-onclick="goStep(3)">← Back</button>
+        <button type="button" class="secondary" data-onclick="resetWizard()">Start Over</button>
       </div>
     </div>
   </div>
@@ -355,6 +380,45 @@
     const val = (id) => document.getElementById(id).value;
     let currentStep = 1;
     let mode = "oh";
+    let credentialUploaded = false;
+    let apple2faMethods = [];
+
+    function isSignedIn(state) {
+      return state === "logged_in" || state === "authenticated";
+    }
+
+    function friendlySessionLabel(state) {
+      if (state === "logged_in") return "Signed in";
+      if (state === "authenticated") return "Authenticated";
+      if (state === "require_2fa") return "Needs 2FA";
+      if (state === "logged_out") return "Signed out";
+      if (state === "unavailable") return "Unavailable";
+      return state || "Unknown";
+    }
+
+    async function withBusy(btn, fn) {
+      if (!btn) return await fn();
+      const orig = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = "Working…";
+      try {
+        return await fn();
+      } finally {
+        btn.disabled = false;
+        btn.textContent = orig;
+      }
+    }
+
+    function updateReadyChecklist() {
+      const li = document.getElementById("final-upload-status");
+      if (credentialUploaded) {
+        li.textContent = "1. ✓ Key uploaded to Kindle";
+        li.classList.add("done");
+      } else {
+        li.textContent = "1. Return to Step 3 to upload your key";
+        li.classList.remove("done");
+      }
+    }
 
     function goStep(n) {
       currentStep = n;
@@ -363,131 +427,243 @@
         const pill = document.getElementById("pill-" + i);
         pill.classList.toggle("active", i === n);
         pill.classList.toggle("done", i < n);
+        if (i === n) {
+          pill.setAttribute("aria-current", "step");
+        } else {
+          pill.removeAttribute("aria-current");
+        }
+      }
+      if (n === 4) updateReadyChecklist();
+    }
+
+    function clearBox(id) {
+      const el = document.getElementById(id);
+      const wrap = document.getElementById(id + "-wrap");
+      el.textContent = "";
+      el.className = "status-box";
+      if (wrap) wrap.classList.add("hidden");
+    }
+
+    function showBox(id, text, kind) {
+      const el = document.getElementById(id);
+      const wrap = document.getElementById(id + "-wrap");
+      el.textContent = text;
+      el.className = "status-box " + (kind || "");
+      if (wrap) wrap.classList.remove("hidden");
+    }
+
+    async function copyStatus(id, btn) {
+      const text = document.getElementById(id).textContent || "";
+      if (!text) return;
+      try {
+        await navigator.clipboard.writeText(text);
+        const orig = btn.textContent;
+        btn.textContent = "Copied!";
+        setTimeout(() => { btn.textContent = orig; }, 1400);
+      } catch (e) {
+        const orig = btn.textContent;
+        btn.textContent = "Failed";
+        setTimeout(() => { btn.textContent = orig; }, 1400);
       }
     }
 
     function selectMode(m) {
       mode = m;
-      document.getElementById("mode-oh").classList.toggle("selected", m === "oh");
-      document.getElementById("mode-bs").classList.toggle("selected", m === "bs");
+      const ohCard = document.getElementById("mode-oh");
+      const bsCard = document.getElementById("mode-bs");
+      ohCard.classList.toggle("selected", m === "oh");
+      bsCard.classList.toggle("selected", m === "bs");
+      ohCard.setAttribute("aria-pressed", String(m === "oh"));
+      bsCard.setAttribute("aria-pressed", String(m === "bs"));
       document.getElementById("keys-oh").classList.toggle("hidden", m !== "oh");
       document.getElementById("keys-bs").classList.toggle("hidden", m !== "bs");
       document.getElementById("final-viewer").innerHTML =
         m === "oh"
-          ? "4. Import <code>kindle.keys</code> into <b>OpenTagViewer</b> (Android) or <b>go-haystack</b>."
+          ? "4. Import your private key file into <b>OpenTagViewer</b> (Android) or <b>go-haystack</b>."
           : "4. Check Apple's <b>Find My</b> app under <b>Items</b> (first location can take ~15–30 min).";
+      clearBox("key-status");
       if (m === "bs") checkAppleBackend();
     }
 
-    function showBox(id, text, kind) {
-      const el = document.getElementById(id);
-      el.textContent = text;
-      el.className = "status-box " + (kind || "");
+    function resetWizard() {
+      credentialUploaded = false;
+      clearBox("key-status");
+      clearBox("kindle-status");
+      updateReadyChecklist();
+      goStep(1);
     }
 
-    async function genKeys() {
-      showBox("key-status", "Generating P-224 keypair...");
-      try {
-        const res = await invoke("generate_keys", { outDir: val("keyOut") });
-        showBox("key-status", res, "ok");
-      } catch (e) {
-        showBox("key-status", "Error: " + e, "err");
+    function getSshConfig() {
+      const host = val("host").trim();
+      const port = Number(val("port"));
+      const user = val("user").trim();
+      const password = val("password");
+      if (!host) {
+        showBox("kindle-status", "Please enter your Kindle's IP address or hostname.", "err");
+        return null;
       }
-    }
-
-    async function exportSeed() {
-      showBox("key-status", "Exporting findmy_seed.txt...");
-      try {
-        const res = await invoke("export_seed", { trackerPath: val("trackerPath"), outPath: val("seedOut") });
-        showBox("key-status", res, "ok");
-      } catch (e) {
-        showBox("key-status", "Error: " + e, "err");
+      if (!Number.isInteger(port) || port < 1 || port > 65535) {
+        showBox("kindle-status", "SSH port must be a number between 1 and 65535.", "err");
+        return null;
       }
+      return { host, port, user: user || "root", password };
     }
 
-    async function checkKindle() {
-      showBox("kindle-status", "Connecting over SSH...");
-      try {
-        const res = await invoke("check_kindle", {
-          host: val("host"),
-          port: Number(val("port")),
-          user: val("user"),
-          password: val("password"),
-        });
-        showBox("kindle-status", "Connected!\n" + res.trim(), "ok");
-      } catch (e) {
-        showBox("kindle-status", "Connection failed: " + e, "err");
+    async function genKeys(btn) {
+      await withBusy(btn, async () => {
+        showBox("key-status", "Generating tracking keys…");
+        try {
+          const res = await invoke("generate_keys", { outDir: val("keyOut").trim() || "." });
+          showBox("key-status", res, "ok");
+        } catch (e) {
+          showBox("key-status", "Error: " + e, "err");
+        }
+      });
+    }
+
+    async function exportSeed(btn) {
+      const trackerPath = val("trackerPath").trim();
+      const outPath = val("seedOut").trim() || "findmy_seed.txt";
+      if (!trackerPath) {
+        showBox("key-status", "Please choose or enter a tracker backup file path.", "err");
+        return;
       }
+      await withBusy(btn, async () => {
+        showBox("key-status", "Exporting seed file…");
+        try {
+          const res = await invoke("export_seed", { trackerPath, outPath });
+          showBox("key-status", res, "ok");
+        } catch (e) {
+          showBox("key-status", "Error: " + e, "err");
+        }
+      });
     }
 
-    let apple2faMethods = [];
+    async function checkKindle(btn) {
+      const cfg = getSshConfig();
+      if (!cfg) return;
+      await withBusy(btn, async () => {
+        showBox("kindle-status", "Connecting over SSH…");
+        try {
+          const res = await invoke("check_kindle", cfg);
+          showBox("kindle-status", "Connected!\n" + String(res).trim(), "ok");
+        } catch (e) {
+          showBox("kindle-status", "Connection failed: " + e, "err");
+        }
+      });
+    }
+
+    let appleSetupReady = false;
+    let appleSessionState = "logged_out";
+
+    function syncAppleButtons() {
+      const signedIn = isSignedIn(appleSessionState);
+      const loginBtn = document.getElementById("btn-apple-login");
+      const prepBtn = document.getElementById("btn-apple-prepare");
+      const checkBtn = document.getElementById("btn-apple-check");
+      const refreshBtn = document.getElementById("btn-apple-refresh");
+      const saveBtn = document.getElementById("btn-apple-save");
+      const logoutBtn = document.getElementById("btn-apple-logout");
+      if (prepBtn) prepBtn.classList.toggle("hidden", appleSetupReady || signedIn);
+      if (loginBtn) loginBtn.classList.toggle("hidden", !appleSetupReady || signedIn);
+      if (checkBtn) checkBtn.classList.toggle("hidden", !signedIn);
+      if (refreshBtn) refreshBtn.classList.toggle("hidden", !signedIn);
+      if (saveBtn) saveBtn.classList.toggle("hidden", !signedIn);
+      if (logoutBtn) logoutBtn.classList.toggle("hidden", !signedIn);
+    }
 
     function setAppleSessionBadge(state) {
+      appleSessionState = state || "logged_out";
       const badge = document.getElementById("apple-session-badge");
-      badge.textContent = state || "unknown";
-      const cls =
-        state === "logged_in" || state === "authenticated"
-          ? "badge"
-          : state === "require_2fa"
-          ? "badge warn"
-          : "badge muted";
+      badge.textContent = friendlySessionLabel(state);
+      const cls = isSignedIn(state)
+        ? "badge"
+        : state === "require_2fa"
+        ? "badge warn"
+        : "badge muted";
       badge.className = cls;
       if (state === "require_2fa") {
         document.getElementById("apple-2fa-details").open = true;
       }
+      syncAppleButtons();
     }
 
-    async function checkAppleBackend() {
+    async function checkAppleBackend(btn) {
       const msgEl = document.getElementById("apple-backend-msg");
       const featBadge = document.getElementById("apple-feature-badge");
       const panel = document.getElementById("apple-session-panel");
-      try {
-        const msg = await invoke("apple_backend_status");
-        const enabled = typeof msg === "string" && msg.toLowerCase().includes("compiled in");
-        msgEl.textContent = msg;
-        featBadge.textContent = enabled ? "apple-core enabled" : "apple-core disabled";
-        featBadge.className = enabled ? "badge" : "badge warn";
-        panel.classList.toggle("hidden", !enabled);
-        if (enabled) {
-          await appleCheckLocalSetup();
-          await appleRefreshState(true);
+      await withBusy(btn, async () => {
+        try {
+          const raw = await invoke("apple_backend_status");
+          let enabled = false;
+          let message = "";
+          if (raw && typeof raw === "object" && "enabled" in raw) {
+            enabled = Boolean(raw.enabled);
+            message = String(raw.message || "");
+          } else {
+            message = String(raw || "");
+            enabled = message.toLowerCase().includes("compiled in");
+          }
+          msgEl.textContent = message || (enabled ? "Apple Find My sign-in is available." : "Apple Find My sign-in is not available in this build.");
+          featBadge.textContent = enabled ? "Available" : "Unavailable";
+          featBadge.className = enabled ? "badge" : "badge warn";
+          panel.classList.toggle("hidden", !enabled);
+          if (enabled) {
+            await appleCheckLocalSetup();
+            await appleRefreshState(true);
+          }
+        } catch (e) {
+          msgEl.textContent = "Availability check failed: " + e;
+          featBadge.textContent = "Unavailable";
+          featBadge.className = "badge err";
+          panel.classList.add("hidden");
         }
-      } catch (e) {
-        msgEl.textContent = "Backend check error: " + e;
-        featBadge.textContent = "unavailable";
-        featBadge.className = "badge err";
-        panel.classList.add("hidden");
-      }
+      });
     }
 
-    async function appleRefreshState(silent) {
-      try {
-        const state = await invoke("apple_session_state");
-        setAppleSessionBadge(state);
-        if (!silent) showBox("key-status", "Apple session state: " + state, state === "logged_in" ? "ok" : "");
-      } catch (e) {
-        setAppleSessionBadge("unavailable");
-        if (!silent) showBox("key-status", "Session state error: " + e, "err");
-      }
+    async function appleRefreshState(silent, btn) {
+      await withBusy(btn, async () => {
+        try {
+          const state = await invoke("apple_session_state");
+          setAppleSessionBadge(state);
+          if (!silent) {
+            showBox("key-status", "Apple session: " + friendlySessionLabel(state), isSignedIn(state) ? "ok" : "");
+          }
+        } catch (e) {
+          setAppleSessionBadge("unavailable");
+          if (!silent) showBox("key-status", "Session check failed: " + e, "err");
+        }
+      });
     }
 
-    async function appleLogout() {
-      try {
-        const res = await invoke("apple_logout");
-        setAppleSessionBadge("logged_out");
-        showBox("key-status", res, "ok");
-      } catch (e) {
-        showBox("key-status", "Logout failed: " + e, "err");
-      }
+    async function appleLogout(btn) {
+      await withBusy(btn, async () => {
+        try {
+          const res = await invoke("apple_logout");
+          apple2faMethods = [];
+          const sel = document.getElementById("apple-2fa-method");
+          sel.innerHTML = '<option value="">Load methods first…</option>';
+          document.getElementById("apple-2fa-code").value = "";
+          document.getElementById("apple-email").value = "";
+          document.getElementById("apple-password").value = "";
+          document.getElementById("apple-2fa-details").open = false;
+          setAppleSessionBadge("logged_out");
+          showBox("key-status", res, "ok");
+        } catch (e) {
+          showBox("key-status", "Log out failed: " + e, "err");
+        }
+      });
     }
 
-    async function appleSaveState() {
-      try {
-        const res = await invoke("apple_save_state");
-        showBox("key-status", "Session saved: " + res, "ok");
-      } catch (e) {
-        showBox("key-status", "Save session failed: " + e, "err");
-      }
+    async function appleSaveState(btn) {
+      await withBusy(btn, async () => {
+        try {
+          const res = await invoke("apple_save_state");
+          showBox("key-status", "Session saved: " + res, "ok");
+        } catch (e) {
+          showBox("key-status", "Save session failed: " + e, "err");
+        }
+      });
     }
 
     function selected2faMethod() {
@@ -501,46 +677,35 @@
       if (!el) return;
       try {
         const s = await invoke("apple_local_setup_status");
-        const c = s.coreadi_present ? "CoreADI ready" : "CoreADI missing";
-        const m = s.machine_present ? "machine ready" : "machine missing";
-        el.textContent = c + " · " + m + " (" + s.data_dir + ")";
+        const ready = s.coreadi_present && s.machine_present;
+        appleSetupReady = ready;
+        el.textContent = ready
+          ? "Local sign-in files are ready. You can sign in below."
+          : "First-time setup needed — click Prepare Apple Find My below.";
+        syncAppleButtons();
       } catch (e) {
         el.textContent = "Local setup status unavailable.";
       }
     }
 
-    async function applePrepareAll() {
+    async function applePrepareAll(btn) {
       const coreadiPath = val("apple-coreadi").trim() || null;
       const machinePath = val("apple-machine").trim() || null;
-      showBox("key-status", "Step 1/2: Fetching CoreADI.x86_64 from Apple (3.5 MB range request)...");
-      try {
-        const fetchMsg = await invoke("apple_fetch_coreadi", { coreadiPath });
-        showBox("key-status", fetchMsg + "\nStep 2/2: Provisioning virtual machine with Apple...");
-        const provMsg = await invoke("apple_provision_machine", { coreadiPath, machinePath });
-        showBox("key-status", fetchMsg + "\n" + provMsg, "ok");
-        await appleCheckLocalSetup();
-      } catch (e) {
-        showBox("key-status", "Apple setup failed: " + e, "err");
-      }
+      await withBusy(btn, async () => {
+        showBox("key-status", "Step 1/2: Downloading Apple sign-in helper…");
+        try {
+          const fetchMsg = await invoke("apple_fetch_coreadi", { coreadiPath });
+          showBox("key-status", fetchMsg + "\nStep 2/2: Completing device setup with Apple…");
+          const provMsg = await invoke("apple_provision_machine", { coreadiPath, machinePath });
+          showBox("key-status", fetchMsg + "\n" + provMsg, "ok");
+          await appleCheckLocalSetup();
+        } catch (e) {
+          showBox("key-status", "Apple setup failed: " + e, "err");
+        }
+      });
     }
 
-    async function appleProvisionMachine() {
-      const coreadiPath = val("apple-coreadi").trim() || null;
-      const machinePath = val("apple-machine").trim() || null;
-      showBox("key-status", "Provisioning virtual machine with Apple Grand Slam...");
-      try {
-        const res = await invoke("apple_provision_machine", {
-          coreadiPath,
-          machinePath,
-        });
-        showBox("key-status", res, "ok");
-        await appleCheckLocalSetup();
-      } catch (e) {
-        showBox("key-status", "Provisioning failed: " + e, "err");
-      }
-    }
-
-    async function appleLogin() {
+    async function appleLogin(btn) {
       const coreadiPath = val("apple-coreadi").trim() || null;
       const machinePath = val("apple-machine").trim() || null;
       const username = val("apple-email").trim();
@@ -549,94 +714,102 @@
         showBox("key-status", "Enter your Apple ID email and password.", "err");
         return;
       }
-      showBox("key-status", "Signing in via native CoreADI + apple-core...");
-      try {
-        const res = await invoke("apple_login", {
-          coreadiPath,
-          machinePath,
-          username,
-          password,
-          timezone: null,
-          locale: null,
-        });
-        document.getElementById("apple-password").value = "";
-        if (res && res.status === "2fa_required") {
-          const methods = Array.isArray(res.methods) ? res.methods : [];
-          apple2faMethods = methods;
-          const sel = document.getElementById("apple-2fa-method");
+      await withBusy(btn, async () => {
+        showBox("key-status", "Signing in to Apple…");
+        try {
+          const res = await invoke("apple_login", {
+            coreadiPath,
+            machinePath,
+            username,
+            password,
+            timezone: null,
+            locale: null,
+          });
+          document.getElementById("apple-password").value = "";
+          if (res && res.status === "2fa_required") {
+            const methods = Array.isArray(res.methods) ? res.methods : [];
+            apple2faMethods = methods;
+            const sel = document.getElementById("apple-2fa-method");
+            sel.innerHTML = "";
+            methods.forEach((m, i) => {
+              const opt = document.createElement("option");
+              opt.value = String(i);
+              opt.textContent = m.kind === "sms" ? "SMS: " + m.display : m.display;
+              sel.appendChild(opt);
+            });
+            document.getElementById("apple-2fa-details").open = true;
+            showBox("key-status", "2FA required — choose a method and submit the verification code.", "ok");
+          } else {
+            showBox("key-status", "Signed in! (" + (res && res.status ? res.status : "ok") + ")", "ok");
+          }
+          await appleRefreshState(true);
+        } catch (e) {
+          document.getElementById("apple-password").value = "";
+          showBox("key-status", "Sign in failed: " + e, "err");
+        }
+      });
+    }
+
+    async function appleRegisterBeacon(btn) {
+      await withBusy(btn, async () => {
+        showBox("key-status", "Checking Find My readiness…");
+        try {
+          const res = await invoke("apple_beacon_register", {
+            name: "Kindle",
+            emoji: "📖",
+          });
+          showBox("key-status", res, "ok");
+        } catch (e) {
+          showBox("key-status", "Find My readiness check failed: " + e, "err");
+        }
+      });
+    }
+
+    async function appleLoad2faMethods(btn) {
+      const sel = document.getElementById("apple-2fa-method");
+      await withBusy(btn, async () => {
+        try {
+          const methods = await invoke("apple_2fa_methods");
+          apple2faMethods = Array.isArray(methods) ? methods : [];
           sel.innerHTML = "";
-          methods.forEach((m, i) => {
+          if (apple2faMethods.length === 0) {
+            sel.innerHTML = '<option value="">No 2FA methods returned</option>';
+            showBox("key-status", "No 2FA methods available.");
+            return;
+          }
+          apple2faMethods.forEach((m, i) => {
             const opt = document.createElement("option");
             opt.value = String(i);
             opt.textContent = m.kind === "sms" ? "SMS: " + m.display : m.display;
             sel.appendChild(opt);
           });
-          document.getElementById("apple-2fa-details").open = true;
-          showBox("key-status", "2FA required — choose a method and submit the verification code.", "ok");
-        } else {
-          showBox("key-status", "Signed in! (" + (res && res.status ? res.status : "ok") + ")", "ok");
+          showBox("key-status", "Loaded " + apple2faMethods.length + " 2FA method(s).", "ok");
+        } catch (e) {
+          showBox("key-status", "Load 2FA methods failed: " + e, "err");
         }
-        await appleRefreshState(true);
-      } catch (e) {
-        document.getElementById("apple-password").value = "";
-        showBox("key-status", "Sign in failed: " + e, "err");
-      }
+      });
     }
 
-    async function appleRegisterBeacon() {
-      showBox("key-status", "Checking BeaconStore baseline (read-only preflight)...");
-      try {
-        const res = await invoke("apple_beacon_register", {
-          name: "Kindle",
-          emoji: "📖",
-        });
-        showBox("key-status", res, "ok");
-      } catch (e) {
-        showBox("key-status", "BeaconStore preflight failed: " + e, "err");
-      }
-    }
-
-    async function appleLoad2faMethods() {
-      const sel = document.getElementById("apple-2fa-method");
-      try {
-        const methods = await invoke("apple_2fa_methods");
-        apple2faMethods = Array.isArray(methods) ? methods : [];
-        sel.innerHTML = "";
-        if (apple2faMethods.length === 0) {
-          sel.innerHTML = '<option value="">No 2FA methods returned</option>';
-          showBox("key-status", "No 2FA methods available.");
-          return;
-        }
-        apple2faMethods.forEach((m, i) => {
-          const opt = document.createElement("option");
-          opt.value = String(i);
-          opt.textContent = m.kind === "sms" ? "SMS: " + m.display : m.display;
-          sel.appendChild(opt);
-        });
-        showBox("key-status", "Loaded " + apple2faMethods.length + " 2FA method(s).", "ok");
-      } catch (e) {
-        showBox("key-status", "Load 2FA methods failed: " + e, "err");
-      }
-    }
-
-    async function appleSend2faCode() {
+    async function appleSend2faCode(btn) {
       const m = selected2faMethod();
       if (!m) {
         showBox("key-status", "Select a 2FA method first.", "err");
         return;
       }
-      try {
-        const res = await invoke("apple_2fa_request", {
-          kind: m.kind,
-          phoneNumberId: m.phone_number_id ?? null,
-        });
-        showBox("key-status", res, "ok");
-      } catch (e) {
-        showBox("key-status", "Send 2FA code failed: " + e, "err");
-      }
+      await withBusy(btn, async () => {
+        try {
+          const res = await invoke("apple_2fa_request", {
+            kind: m.kind,
+            phoneNumberId: m.phone_number_id ?? null,
+          });
+          showBox("key-status", res, "ok");
+        } catch (e) {
+          showBox("key-status", "Send 2FA code failed: " + e, "err");
+        }
+      });
     }
 
-    async function appleSubmit2faCode() {
+    async function appleSubmit2faCode(btn) {
       const m = selected2faMethod();
       const code = val("apple-2fa-code").trim();
       if (!m) {
@@ -647,68 +820,84 @@
         showBox("key-status", "Enter the verification code.", "err");
         return;
       }
-      try {
-        const res = await invoke("apple_2fa_submit", {
-          kind: m.kind,
-          code,
-          phoneNumberId: m.phone_number_id ?? null,
-        });
-        showBox("key-status", "2FA result: " + (res && res.status ? res.status : JSON.stringify(res)), "ok");
-        await appleRefreshState(true);
-      } catch (e) {
-        showBox("key-status", "Submit 2FA code failed: " + e, "err");
-      }
+      await withBusy(btn, async () => {
+        try {
+          const res = await invoke("apple_2fa_submit", {
+            kind: m.kind,
+            code,
+            phoneNumberId: m.phone_number_id ?? null,
+          });
+          showBox("key-status", "2FA result: " + (res && res.status ? res.status : JSON.stringify(res)), "ok");
+          await appleRefreshState(true);
+        } catch (e) {
+          showBox("key-status", "Submit 2FA code failed: " + e, "err");
+        }
+      });
     }
 
-    async function uploadCredential() {
-      if (mode === "bs") {
-        showBox("kindle-status", "Uploading findmy_seed.txt to /var/local/ (0600)...");
-        try {
-          const res = await invoke("deploy_seed", {
-            host: val("host"),
-            port: Number(val("port")),
-            user: val("user"),
-            password: val("password"),
-            seedPath: val("seedOut"),
-          });
-          showBox("kindle-status", res, "ok");
-        } catch (e) {
-          showBox("kindle-status", "Seed upload failed: " + e, "err");
-        }
-      } else {
-        showBox("kindle-status", "Uploading haystack.key to /mnt/us/...");
-        try {
-          const keyPath = val("keyOut").replace(/\/$/, "") + "/haystack.key";
-          const res = await invoke("deploy_key", {
-            host: val("host"),
-            port: Number(val("port")),
-            user: val("user"),
-            password: val("password"),
-            keyPath,
-          });
-          showBox("kindle-status", res, "ok");
-        } catch (e) {
-          showBox("kindle-status", "Key upload failed: " + e, "err");
-        }
+    async function uploadCredential(btn) {
+      const host = val("host").trim();
+      const port = Number(val("port").trim() || "8787");
+      const pin = val("pairPin").trim();
+      if (!host) {
+        showBox("kindle-status", "Enter the Kindle IP address shown on screen.", "err");
+        return;
       }
+      if (!Number.isInteger(port) || port < 1 || port > 65535) {
+        showBox("kindle-status", "Enter a valid port (1–65535).", "err");
+        return;
+      }
+      if (!/^\d{6}$/.test(pin)) {
+        showBox("kindle-status", "Enter the 6-digit pairing PIN shown on your Kindle.", "err");
+        return;
+      }
+      const kind = mode === "bs" ? "seed" : "key";
+      const filePath = mode === "bs"
+        ? (val("seedOut").trim() || "findmy_seed.txt")
+        : ((val("keyOut").trim() || ".").replace(/\/$/, "") + "/haystack.key");
+      await withBusy(btn, async () => {
+        showBox("kindle-status", "Sending " + kind + " to " + host + ":" + port + "…");
+        try {
+          const res = await invoke("pair_kindle", { host, port, pin, kind, filePath });
+          credentialUploaded = true;
+          updateReadyChecklist();
+          showBox("kindle-status", res, "ok");
+        } catch (e) {
+          showBox("kindle-status", "Pairing failed: " + e, "err");
+        }
+      });
     }
 
-    async function deployKindle() {
-      showBox("kindle-status", "Deploying haystack_beacon and KUAL extension...");
-      try {
-        const res = await invoke("deploy_kindle", {
-          host: val("host"),
-          port: Number(val("port")),
-          user: val("user"),
-          password: val("password"),
-          binaryPath: val("binPath"),
-          kualDir: val("kualDir"),
-        });
-        showBox("kindle-status", res, "ok");
-      } catch (e) {
-        showBox("kindle-status", "Deploy failed: " + e, "err");
-      }
-    }
+    const ACTIONS = {
+      "goStep(1)": () => goStep(1),
+      "goStep(2)": () => goStep(2),
+      "goStep(3)": () => goStep(3),
+      "goStep(4)": () => goStep(4),
+      "selectMode('oh')": () => selectMode("oh"),
+      "selectMode('bs')": () => selectMode("bs"),
+      "genKeys(this)": (b) => genKeys(b),
+      "appleLogin(this)": (b) => appleLogin(b),
+      "applePrepareAll(this)": (b) => applePrepareAll(b),
+      "appleRegisterBeacon(this)": (b) => appleRegisterBeacon(b),
+      "appleRefreshState(false, this)": (b) => appleRefreshState(false, b),
+      "appleSaveState(this)": (b) => appleSaveState(b),
+      "appleLogout(this)": (b) => appleLogout(b),
+      "appleLoad2faMethods(this)": (b) => appleLoad2faMethods(b),
+      "appleSend2faCode(this)": (b) => appleSend2faCode(b),
+      "appleSubmit2faCode(this)": (b) => appleSubmit2faCode(b),
+      "exportSeed(this)": (b) => exportSeed(b),
+      "checkAppleBackend(this)": (b) => checkAppleBackend(b),
+      "copyStatus('key-status', this)": (b) => copyStatus("key-status", b),
+      "copyStatus('kindle-status', this)": (b) => copyStatus("kindle-status", b),
+      "uploadCredential(this)": (b) => uploadCredential(b),
+      "resetWizard()": () => resetWizard(),
+    };
+    document.addEventListener("click", (ev) => {
+      const btn = ev.target.closest("[data-onclick]");
+      if (!btn) return;
+      const fn = ACTIONS[btn.getAttribute("data-onclick")];
+      if (fn) fn(btn);
+    });
   </script>
 </body>
 </html>

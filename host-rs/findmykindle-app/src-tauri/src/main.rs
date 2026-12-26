@@ -3,9 +3,15 @@
 #[cfg(feature = "apple-core")]
 mod apple_cmd;
 
-use findmykindle_core::ssh::KindleClient;
+use findmykindle_core::pair::{pair_upload_file, PairKind};
 use findmykindle_core::{keygen, seed};
-use std::path::Path;
+use std::path::{Path, PathBuf};
+
+#[derive(serde::Serialize)]
+struct AppleBackendStatus {
+    enabled: bool,
+    message: String,
+}
 
 #[tauri::command]
 fn generate_keys(out_dir: String) -> Result<String, String> {
@@ -25,77 +31,42 @@ fn export_seed(tracker_path: String, out_path: String) -> Result<String, String>
 }
 
 #[tauri::command]
-fn check_kindle(host: String, port: u16, user: String, password: String) -> Result<String, String> {
-    let addr = format!("{host}:{port}");
-    let client = KindleClient::connect(&addr, &user, &password).map_err(|e| e.to_string())?;
-    client.check_kindle().map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-fn apple_backend_status() -> Result<String, String> {
+fn apple_backend_status() -> AppleBackendStatus {
     #[cfg(feature = "apple-core")]
     {
-        Ok("Native apple-core backend compiled in (OS token: Mac OS X).".into())
+        AppleBackendStatus {
+            enabled: true,
+            message: "Sign in with your Apple ID to connect your Kindle.".into(),
+        }
     }
     #[cfg(not(feature = "apple-core"))]
     {
-        Ok("Built without --features apple-core. Use Export Seed below (or rebuild with --features apple-core).".into())
+        AppleBackendStatus {
+            enabled: false,
+            message: "Apple Find My sign-in isn't enabled in this build. Use OpenHaystack or import an existing backup below.".into(),
+        }
     }
 }
 
 #[tauri::command]
-fn deploy_seed(
+async fn pair_kindle(
     host: String,
     port: u16,
-    user: String,
-    password: String,
-    seed_path: String,
+    pin: String,
+    kind: String,
+    file_path: String,
 ) -> Result<String, String> {
-    let addr = format!("{host}:{port}");
-    let client = KindleClient::connect(&addr, &user, &password).map_err(|e| e.to_string())?;
-    client
-        .upload_file(Path::new(&seed_path), "/tmp/findmy_seed.txt", 0o600)
-        .map_err(|e| e.to_string())?;
-    client
-        .exec("mv /tmp/findmy_seed.txt /var/local/findmy_seed.txt && chmod 600 /var/local/findmy_seed.txt")
-        .map_err(|e| e.to_string())?;
-    Ok(format!("Uploaded seed to {addr}:/var/local/findmy_seed.txt (0600)"))
-}
-
-#[tauri::command]
-fn deploy_key(
-    host: String,
-    port: u16,
-    user: String,
-    password: String,
-    key_path: String,
-) -> Result<String, String> {
-    let addr = format!("{host}:{port}");
-    let client = KindleClient::connect(&addr, &user, &password).map_err(|e| e.to_string())?;
-    client
-        .upload_file(Path::new(&key_path), "/mnt/us/haystack.key", 0o644)
-        .map_err(|e| e.to_string())?;
-    Ok(format!("Uploaded key to {addr}:/mnt/us/haystack.key"))
-}
-
-#[tauri::command]
-fn deploy_kindle(
-    host: String,
-    port: u16,
-    user: String,
-    password: String,
-    binary_path: String,
-    kual_dir: String,
-) -> Result<String, String> {
-    let addr = format!("{host}:{port}");
-    let client = KindleClient::connect(&addr, &user, &password).map_err(|e| e.to_string())?;
-    client
-        .upload_file(Path::new(&binary_path), "/mnt/us/haystack_beacon", 0o755)
-        .map_err(|e| e.to_string())?;
-    client
-        .upload_dir(Path::new(&kual_dir), "/mnt/us/extensions/kindle_findmy")
-        .map_err(|e| e.to_string())?;
-    Ok(format!("Deployed haystack_beacon and KUAL extension to {addr}"))
+    let pair_kind = match kind.as_str() {
+        "seed" => PairKind::Seed,
+        "key" => PairKind::Key,
+        other => return Err(format!("Unknown credential kind '{other}' (expected 'seed' or 'key')")),
+    };
+    let path = PathBuf::from(file_path);
+    tauri::async_runtime::spawn_blocking(move || {
+        pair_upload_file(&host, port, &pin, pair_kind, &path).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 fn main() {
@@ -119,10 +90,7 @@ fn main() {
                 apple_cmd::apple_logout,
                 generate_keys,
                 export_seed,
-                check_kindle,
-                deploy_seed,
-                deploy_key,
-                deploy_kindle
+                pair_kindle
             ])
             .run(tauri::generate_context!())
             .expect("error while running tauri application");
@@ -134,10 +102,7 @@ fn main() {
                 apple_backend_status,
                 generate_keys,
                 export_seed,
-                check_kindle,
-                deploy_seed,
-                deploy_key,
-                deploy_kindle
+                pair_kindle
             ])
             .run(tauri::generate_context!())
             .expect("error while running tauri application");
