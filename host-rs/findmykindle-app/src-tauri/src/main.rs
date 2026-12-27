@@ -26,6 +26,17 @@ fn generate_keys(out_dir: String) -> Result<String, String> {
 }
 
 #[tauri::command]
+fn generate_rolling_keys(out_dir: String, name: Option<String>) -> Result<String, String> {
+    let rec = keygen::generate_rolling_seed();
+    keygen::write_rolling_files(&rec, Path::new(&out_dir), name.as_deref())
+        .map_err(|e| e.to_string())?;
+    Ok(format!(
+        "Wrote {out_dir}/findmy_seed.txt and {out_dir}/accessory.json (paired_at={})",
+        rec.paired_at_unix
+    ))
+}
+
+#[tauri::command]
 fn export_seed(tracker_path: String, out_path: String) -> Result<String, String> {
     let rec = seed::load_tracker_json(Path::new(&tracker_path)).map_err(|e| e.to_string())?;
     seed::write_seed_file(&rec, Path::new(&out_path)).map_err(|e| e.to_string())?;
@@ -203,7 +214,9 @@ fn main() {
                 devices::pick_save_file,
                 devices::export_devices_backup,
                 devices::import_devices_backup,
+                devices::export_device_key,
                 generate_keys,
+                generate_rolling_keys,
                 export_seed,
                 pair_kindle,
                 scan_kindle_pairing,
@@ -230,7 +243,9 @@ fn main() {
                 devices::pick_save_file,
                 devices::export_devices_backup,
                 devices::import_devices_backup,
+                devices::export_device_key,
                 generate_keys,
+                generate_rolling_keys,
                 export_seed,
                 pair_kindle,
                 scan_kindle_pairing,

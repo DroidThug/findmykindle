@@ -88,6 +88,11 @@ pub fn load_tracker_json(path: &Path) -> Result<SeedRecord, SeedError> {
 
 /// Write `findmy_seed.txt` (`<paired_at_unix> <master_key_hex> <skn_hex>`) with 0600 perms on Unix.
 pub fn write_seed_file(seed: &SeedRecord, out_path: &Path) -> Result<(), SeedError> {
+    if let Some(parent) = out_path.parent() {
+        if !parent.as_os_str().is_empty() {
+            fs::create_dir_all(parent)?;
+        }
+    }
     let mut f = fs::File::create(out_path)?;
     #[cfg(unix)]
     {
