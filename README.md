@@ -39,10 +39,7 @@
   <sub>Desktop app: 7-day report history, battery tier, and per-row map links.</sub>
 </p>
 
-<details>
-<summary>More screenshots (setup flow)</summary>
-
-<br />
+### Setup flow
 
 <table>
   <tr>
@@ -62,8 +59,6 @@
     </td>
   </tr>
 </table>
-
-</details>
 
 ## Architecture
 
@@ -85,9 +80,9 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full diagram, burst/sle
 
 ## Quickstart
 
-### 1. Build & copy the Kindle files
+### 1. Download or build the Kindle files
 
-No prebuilt binaries yet—build from source with `make`.
+Grab `findmykindle-kindle.zip` (plus the desktop app and `findmykindle-cli`) from [**Releases**](https://github.com/DroidThug/findmykindle/releases), or build from source:
 
 ```sh
 make
@@ -116,6 +111,21 @@ From **Add Device**, pick whichever mode fits:
 1. On the Kindle, open **findmykindle** from your library (or KUAL → findmykindle) and pick **Receive Key (Pairing Server)**.
 2. In step 3 of the desktop app, click **Scan Network**, type the 6-digit PIN shown on the Kindle, and click **Send Key to Kindle**.
 3. The Kindle saves the key to `/var/local/findmy_seed.txt` (`0600`), starts burst mode (`60s` every `15m`), and closes the pairing screen.
+
+### CLI alternative (`findmykindle-cli`)
+
+Download from [**Releases**](https://github.com/DroidThug/findmykindle/releases) or run via `cargo run --manifest-path host-rs/Cargo.toml -p findmykindle-cli --`:
+
+```sh
+# Generate a static keypair (writes kindle.keys + haystack.key)
+findmykindle-cli keygen --out .
+
+# Convert tracker.private.json into findmy_seed.txt
+findmykindle-cli export-seed --tracker tracker.private.json --out findmy_seed.txt
+
+# Send a seed or key to the Kindle pairing server
+findmykindle-cli pair --host 192.168.1.100 --pin 123456 --kind seed --file findmy_seed.txt
+```
 
 ## Configuration
 
