@@ -170,8 +170,12 @@ while [ ! -f "$DONE_FILE" ]; do
 done
 
 log "Pairing complete! Saved."
+if [ "${PAIR_NO_START:-0}" != "1" ] && [ -x /mnt/us/extensions/kindle_findmy/bin/control.sh ]; then
+    /bin/sh /mnt/us/extensions/kindle_findmy/bin/control.sh start-burst >/dev/null 2>&1 || true
+    log "Beacon started (burst mode)."
+fi
 if command -v eips >/dev/null 2>&1; then
-    eips 2 34 "  Pairing complete! Saved.            " >/dev/null 2>&1 || true
+    eips 2 34 "  Pairing complete! Saved & started.  " >/dev/null 2>&1 || true
 fi
 # Give kterm users a brief confirmation before the window closes automatically.
 if [ -t 1 ]; then

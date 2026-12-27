@@ -20,9 +20,12 @@ Measured live on a jailbroken **Kindle Paperwhite 11th Gen (PW5)** running `find
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | `0.00 h` | `40%` | `0%` | — | — | — | `~idx 13` |
 | `12.04 h` | `37%` | `3%` | **`0.25%/hr`** | `~6.0%/day` | `~16.7 days` | `idx 61` |
-| `16.06 h` | `36%` | `4%` | **`0.25%/hr`** | **`~6.0%/day`** | **`~16.7 days`** | `idx 77` |
+| `16.06 h` | `36%` | `4%` | **`0.25%/hr`** | `~6.0%/day` | `~16.7 days` | `idx 77` |
+| `19.07 h` | `35%` | `5%` | **`0.26%/hr`** | `~6.3%/day` | `~15.9 days` | `idx 89` |
+| `~45.0 h` | `29%` | `11%` | **`0.24%/hr`** | **`~5.9%/day`** | **`~17.0 days`** | `idx 193` |
 
-- **Wake reliability:** **100%** — every single burst logged at `901–906s` cadence with zero missed RTC wakes, zero crashes, and `status: 0x00 (OK)` on every HCI command.
+- **Wake reliability:** **100%** — ran ~181 consecutive 15-minute bursts (`idx 12` → `idx 193`, stopped cleanly on signal when opening pairing) with zero crashes and `status: 0x00 (OK)` on every HCI command.
+- **Battery tier transitions:** automatically stepped `0x40` (Medium, 32%) → `0x80` (Low, 29%).
 - **Note:** Total drain includes the Kindle's normal idle / deep-sleep baseline (not isolated beacon-only draw), since `bd71827_bat/capacity` reports whole percents.
 - **Cosmetic log note:** `rtcwake: write error: Invalid argument` appears on wake, though the kernel RTC wakealarm (`alarm=<epoch>`) is set and fires on schedule.
 

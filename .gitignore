@@ -21,4 +21,7 @@ ble_test
 test_derive
 *.o
 *.tmp
+*.bak
+*.pyc
+__pycache__/
 .DS_Store

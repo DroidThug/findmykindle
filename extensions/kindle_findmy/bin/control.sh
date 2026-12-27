@@ -12,7 +12,11 @@ TEST_INTERVAL_MS="${TEST_INTERVAL_MS:-100}"
 TEST_SECONDS="${TEST_SECONDS:-1800}"
 SEED_FILE="${SEED_FILE:-/mnt/us/findmy_seed.txt}"
 
-SRC_BIN="/mnt/us/haystack_beacon"
+if [ -f "$EXT_DIR/bin/haystack_beacon" ]; then
+    SRC_BIN="$EXT_DIR/bin/haystack_beacon"
+else
+    SRC_BIN="/mnt/us/haystack_beacon"
+fi
 RUN_BIN="/tmp/haystack_beacon"
 LOG="/tmp/haystack.log"
 PIDFILE="/tmp/kindle_findmy.pid"

@@ -578,6 +578,54 @@
       white-space: nowrap;
     }
 
+    /* ── Recent Reports Timeline (Device Status) ──────────────────────────── */
+    .recent-wrap {
+      margin-top: 14px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+    }
+    .recent-title {
+      font-size: 10.5px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-tertiary);
+      margin-bottom: 8px;
+    }
+    .recent-list {
+      display: grid;
+      gap: 4px;
+      max-height: 220px;
+      overflow-y: auto;
+    }
+    .recent-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 6px 10px;
+      border-radius: var(--r-sm);
+      border: 1px solid var(--border);
+      background: var(--bg-input);
+      font-size: 12px;
+    }
+    .recent-ts {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      color: var(--text-secondary);
+    }
+    .recent-pill {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 11px;
+      color: var(--text-secondary);
+      padding: 2px 7px;
+      border-radius: var(--r-xs);
+      border: 1px solid var(--border);
+      background: var(--bg-surface);
+      white-space: nowrap;
+    }
+
     /* ── Device Status Sub-view ───────────────────────────────────────────── */
     .back-link-row {
       margin-bottom: 12px;
@@ -1353,6 +1401,81 @@
       gap: 8px;
     }
 
+    /* ── Emoji Picker Popover ─────────────────────────────────────────────── */
+    .emoji-picker-btn {
+      appearance: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      height: 34px;
+      width: 100%;
+      padding: 0 10px;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: var(--r-sm);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      cursor: pointer;
+      transition: border-color 120ms ease, background 120ms ease;
+    }
+    .emoji-picker-btn:hover { border-color: var(--border-strong); background: var(--bg-hover); }
+    .emoji-picker-btn .emoji-glyph { font-size: 17px; line-height: 1; }
+    .emoji-picker-btn .emoji-caret { font-size: 10px; color: var(--text-tertiary); }
+
+    .emoji-popover {
+      position: fixed;
+      z-index: 950;
+      width: 268px;
+      padding: 10px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 12px;
+      box-shadow: 0 18px 44px rgba(0, 0, 0, 0.52);
+    }
+    .emoji-popover-title {
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--text-tertiary);
+      margin-bottom: 8px;
+      letter-spacing: 0.02em;
+    }
+    .emoji-grid {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 4px;
+      margin-bottom: 8px;
+    }
+    .emoji-choice {
+      appearance: none;
+      height: 34px;
+      border-radius: 7px;
+      border: 1px solid transparent;
+      background: transparent;
+      font-size: 18px;
+      line-height: 1;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 100ms ease, border-color 100ms ease;
+    }
+    .emoji-choice:hover { background: var(--bg-hover); border-color: var(--border); }
+    .emoji-choice.selected { background: var(--accent-soft); border-color: var(--accent-border); }
+    .emoji-custom-row {
+      display: flex;
+      gap: 6px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+    }
+    .emoji-custom-row input {
+      flex: 1;
+      height: 28px;
+      font-size: 13px;
+      padding: 0 8px;
+    }
+
     /* ── Responsive ───────────────────────────────────────────────────────── */
     @media (max-width: 640px) {
       .app-chrome { padding: 12px var(--s-4) 10px; }
@@ -1435,7 +1558,7 @@
             </svg>
           </div>
           <h3>No Kindles paired yet</h3>
-          <p>Pair a Kindle using OpenHaystack or Apple Find My to check its battery level and beacon activity here.</p>
+          <p>Pair a Kindle using Custom Key or Apple Find My to check its battery level and beacon activity here.</p>
           <div class="empty-actions">
             <button type="button" class="btn" data-onclick="startAddDevice()">Add Device</button>
             <button type="button" id="home-empty-settings-link" class="link-btn hidden" data-onclick="openSettingsForSignIn()">Set up Apple Find My in Settings →</button>
@@ -1458,7 +1581,7 @@
               <div>
                 <h2 class="device-header-title">
                   <span id="detail-name">Kindle</span>
-                  <span class="badge muted" id="detail-mode-badge">OpenHaystack</span>
+                  <span class="badge muted" id="detail-mode-badge">Custom Key</span>
                 </h2>
                 <div class="device-header-sub">
                   <span class="mono" id="detail-host">—</span>
@@ -1519,6 +1642,16 @@
             </div>
           </div>
 
+          <div id="detail-maps-row" class="btn-row hidden" style="margin-top: 12px;">
+            <button type="button" class="btn secondary sm" data-onclick="openDeviceMaps('apple')">Open in Apple Maps</button>
+            <button type="button" class="btn secondary sm" data-onclick="openDeviceMaps('google')">Open in Google Maps</button>
+          </div>
+
+          <div id="detail-recent-wrap" class="recent-wrap hidden">
+            <div class="recent-title">Recent reports</div>
+            <div id="detail-recent-list" class="recent-list"></div>
+          </div>
+
           <div id="detail-note" class="info-bar hidden" style="margin-top: 12px;">
             <span id="detail-note-text"></span>
           </div>
@@ -1538,7 +1671,7 @@
           <div class="view-head">
             <div class="view-head-text">
               <h2>Choose tracking mode</h2>
-              <p class="desc">Both options broadcast a low-power Bluetooth beacon from your Kindle with live battery reporting.</p>
+              <p class="desc">Uses Apple's Find My network — an Apple Account is needed to view location.</p>
             </div>
           </div>
 
@@ -1553,9 +1686,9 @@
                 </span>
                 <span class="mode-radio" aria-hidden="true"></span>
               </div>
-              <div class="mode-title">OpenHaystack <span class="badge">Recommended</span></div>
-              <div class="mode-desc">Generate a private tracking key locally and view your Kindle in <b>OpenTagViewer</b> or <b>go-haystack</b>.</div>
-              <div class="mode-spec">No Apple ID · Android / Desktop viewer</div>
+              <div class="mode-title">Custom Key <span class="badge">Recommended</span></div>
+              <div class="mode-desc">Generate a key locally. Track in <b>OpenTagViewer</b> or <b>go-haystack</b>.</div>
+              <div class="mode-spec">No sign-in to register</div>
             </button>
 
             <button type="button" class="mode-card" id="mode-bs" aria-pressed="false" data-onclick="selectMode('bs')">
@@ -1569,8 +1702,8 @@
                 <span class="mode-radio" aria-hidden="true"></span>
               </div>
               <div class="mode-title">Apple Find My <span class="badge hidden" id="mode-bs-feature-badge"></span></div>
-              <div class="mode-desc">Sign in with your Apple ID to view your Kindle inside Apple's native Find My app under Items.</div>
-              <div class="mode-spec">Requires Apple ID · Native iOS / macOS</div>
+              <div class="mode-desc">Register to your account. Track in Apple's native <b>Find My</b> app.</div>
+              <div class="mode-spec">Native iOS / macOS app</div>
             </button>
           </div>
 
@@ -1583,7 +1716,7 @@
           </div>
 
           <div id="mode-bs-unavailable-note" class="info-bar hidden" style="margin-top: 12px;">
-            <span id="mode-bs-unavailable-msg">Apple Find My sign-in isn't enabled in this build. Use OpenHaystack or import an existing tracker backup in Step 2.</span>
+            <span id="mode-bs-unavailable-msg">Apple Find My sign-in isn't enabled in this build. Use Custom Key or import an existing tracker backup in Step 2.</span>
           </div>
 
           <div class="actions">
@@ -1617,7 +1750,13 @@
             <div class="surface">
               <div class="grid2">
                 <label>Device name<input id="oh-tracker-name" value="Kindle" placeholder="e.g. Kindle Paperwhite" /></label>
-                <label>Emoji<input id="oh-tracker-emoji" value="📖" maxlength="4" placeholder="📖" /></label>
+                <label>Emoji
+                  <input type="hidden" id="oh-tracker-emoji" value="📖" />
+                  <button type="button" class="emoji-picker-btn" id="oh-emoji-btn" data-onclick="openEmojiPicker('oh-tracker-emoji', this)">
+                    <span class="emoji-glyph" id="oh-tracker-emoji-glyph">📖</span>
+                    <span class="emoji-caret">▾</span>
+                  </button>
+                </label>
               </div>
               <div class="btn-row">
                 <button type="button" class="btn" data-onclick="genKeys(this)">Generate Tracking Keys</button>
@@ -1656,7 +1795,13 @@
 
               <div class="grid2">
                 <label>Tracker name<input id="apple-tracker-name" value="Kindle" placeholder="e.g. Kindle Paperwhite" /></label>
-                <label>Emoji<input id="apple-tracker-emoji" value="📖" maxlength="4" placeholder="📖" /></label>
+                <label>Emoji
+                  <input type="hidden" id="apple-tracker-emoji" value="📖" />
+                  <button type="button" class="emoji-picker-btn" id="apple-emoji-btn" data-onclick="openEmojiPicker('apple-tracker-emoji', this)">
+                    <span class="emoji-glyph" id="apple-tracker-emoji-glyph">📖</span>
+                    <span class="emoji-caret">▾</span>
+                  </button>
+                </label>
               </div>
               <div class="inline-row">
                 <label>Trusted device
@@ -1674,17 +1819,6 @@
               <p class="surface-note" id="bs-recovery-hint" style="margin: 10px 0 0; color: var(--text-tertiary); font-size: 11.5px;"></p>
             </div>
 
-            <details class="disclosure">
-              <summary>Import existing tracker backup (optional)</summary>
-              <div class="disclosure-body">
-                <p class="surface-note">Convert an existing tracker backup into a Kindle seed file.</p>
-                <div class="grid2">
-                  <label>Tracker backup file<input id="trackerPath" value="" placeholder="e.g. tracker.private.json" /></label>
-                  <label>Output seed file<input id="seedOut" value="findmy_seed.txt" /></label>
-                </div>
-                <button type="button" class="btn secondary sm" data-onclick="exportSeed(this)">Export Seed</button>
-              </div>
-            </details>
           </div>
 
           <div class="actions">
@@ -1705,7 +1839,7 @@
           <div class="surface">
             <div class="helper-bar">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
-              <span>In KUAL: <b>findmykindle → Receive Key (Pairing Server)</b></span>
+              <span>On Kindle: open <b>findmykindle</b> scriptlet → <b>Receive Key</b> (or <b>KUAL → findmykindle</b>)</span>
             </div>
 
             <div class="grid2">
@@ -1770,7 +1904,7 @@
           <div class="summary-strip" aria-label="Setup summary">
             <div class="summary-item">
               <div class="summary-key">Mode</div>
-              <div class="summary-val mono" id="summary-mode">OpenHaystack</div>
+              <div class="summary-val mono" id="summary-mode">Custom Key</div>
             </div>
             <div class="summary-item">
               <div class="summary-key">Kindle</div>
@@ -1784,7 +1918,7 @@
 
           <ul class="checklist">
             <li id="final-upload-status">1. Return to Step 3 to upload your key</li>
-            <li>2. Open <b>KUAL → findmykindle → Enable (Burst mode)</b>.</li>
+            <li>2. Beacon auto-starts after pairing (or tap <b>findmykindle → Enable</b> in the scriptlet / KUAL).</li>
             <li>3. Default preset is <b>60s burst / 15m sleep</b> (adjustable under <b>Burst Preset</b>).</li>
             <li id="final-viewer">4. Import your private key file into <b>OpenTagViewer / go-haystack</b>.</li>
           </ul>
@@ -1829,7 +1963,7 @@
           </div>
 
           <div class="grid2">
-            <label>Apple ID email<input id="apple-email" type="email" autocomplete="username" placeholder="you@icloud.com" /></label>
+            <label>Apple Account email<input id="apple-email" type="email" autocomplete="username" placeholder="you@icloud.com" /></label>
             <label>Password<input id="apple-password" type="password" autocomplete="current-password" placeholder="Required for sign-in" /></label>
           </div>
 
@@ -1848,12 +1982,24 @@
             <button type="button" class="btn secondary xs copy-btn" data-onclick="copyStatus('settings-status', this)">Copy</button>
           </div>
 
+          <p class="surface-note" style="margin-top: 10px; margin-bottom: 0;">Don't have an Apple Account? Create one at <a href="https://account.apple.com/" target="_blank" rel="noopener noreferrer" style="color: var(--accent);">account.apple.com</a>.</p>
+
           <details class="disclosure">
             <summary>Advanced: custom file paths</summary>
             <div class="disclosure-body">
               <div class="grid2" style="margin-bottom: 0;">
-                <label>CoreADI.x86_64 path (optional)<input id="apple-coreadi" placeholder="Auto (app data dir)" /></label>
-                <label>machine.json path (optional)<input id="apple-machine" placeholder="Auto (app data dir)" /></label>
+                <label>CoreADI.x86_64 path (optional)
+                  <div class="ip-scan-wrap">
+                    <input id="apple-coreadi" placeholder="Auto (app data dir)" />
+                    <button type="button" class="btn secondary sm" data-onclick="browseCoreAdi(this)">Browse…</button>
+                  </div>
+                </label>
+                <label>machine.json path (optional)
+                  <div class="ip-scan-wrap">
+                    <input id="apple-machine" placeholder="Auto (app data dir)" />
+                    <button type="button" class="btn secondary sm" data-onclick="browseMachineJson(this)">Browse…</button>
+                  </div>
+                </label>
               </div>
             </div>
           </details>
@@ -1864,21 +2010,56 @@
             <span class="surface-title">Apple Find My Account</span>
             <span class="badge warn">Unavailable</span>
           </div>
-          <p class="surface-note" id="settings-apple-unavailable-msg" style="margin-bottom: 0;">Apple Find My sign-in isn't enabled in this build. You can still pair Kindles with OpenHaystack or import an existing tracker backup.</p>
+          <p class="surface-note" id="settings-apple-unavailable-msg" style="margin-bottom: 0;">Apple Find My sign-in isn't enabled in this build. You can still pair Kindles with Custom Key or import an existing tracker backup.</p>
         </div>
 
         <div class="surface" id="settings-storage-panel" style="margin-top: 12px;">
-          <div class="surface-head" style="margin-bottom: 6px;">
-            <span class="surface-title">Local Data</span>
+          <div class="surface-head" style="margin-bottom: 8px;">
+            <span class="surface-title">Backup &amp; Import</span>
+            <div class="btn-row">
+              <button type="button" class="btn secondary xs" data-onclick="exportDevicesBackup(this)">Export Devices</button>
+              <button type="button" class="btn secondary xs" data-onclick="importDevicesBackup(this)">Import Devices</button>
+              <button type="button" class="btn secondary xs" data-onclick="revealDataDir(this)">Reveal Folder</button>
+            </div>
           </div>
           <div style="font-size: 12px; color: var(--text-secondary);">
             App data directory: <span class="mono" id="settings-data-dir" style="color: var(--text-primary);">—</span>
           </div>
+          <div id="import-status-wrap" class="status-wrap hidden">
+            <div id="import-status" class="status-box"></div>
+            <button type="button" class="btn secondary xs copy-btn" data-onclick="copyStatus('import-status', this)">Copy</button>
+          </div>
+          <details class="disclosure" style="margin-top: 12px;">
+            <summary>Import tracker backup (tracker.private.json)</summary>
+            <div class="disclosure-body">
+              <p class="surface-note">Convert an existing tracker backup into a Kindle <code>findmy_seed.txt</code> file.</p>
+              <div class="grid2">
+                <label>Tracker backup file
+                  <div class="ip-scan-wrap">
+                    <input id="trackerPath" value="" placeholder="e.g. tracker.private.json" />
+                    <button type="button" class="btn secondary sm" data-onclick="browseTrackerPath(this)">Browse…</button>
+                  </div>
+                </label>
+                <label>Output seed file<input id="seedOut" value="findmy_seed.txt" /></label>
+              </div>
+              <button type="button" class="btn secondary sm" data-onclick="exportSeed(this)">Export Seed</button>
+            </div>
+          </details>
         </div>
       </section>
 
     </div>
   </main>
+
+  <!-- Shared compact emoji picker popover -->
+  <div id="emoji-popover" class="emoji-popover hidden" role="dialog" aria-label="Choose emoji">
+    <div class="emoji-popover-title">Choose icon</div>
+    <div class="emoji-grid" id="emoji-grid"></div>
+    <div class="emoji-custom-row">
+      <input type="text" id="emoji-custom-input" maxlength="4" placeholder="Custom emoji…" aria-label="Custom emoji" />
+      <button type="button" class="btn secondary xs" data-onclick="applyCustomEmoji()">Use</button>
+    </div>
+  </div>
 
   <!-- Native Apple-style 6-digit 2FA popup (kept at body root) -->
   <div id="apple-2fa-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="apple-2fa-modal-title">
@@ -1962,7 +2143,7 @@
     }
 
     function modeLabel(m) {
-      return m === "bs" ? "Apple Find My" : "OpenHaystack";
+      return m === "bs" ? "Apple Find My" : "Custom Key";
     }
 
     function formatDateShort(unixSec) {
@@ -2262,7 +2443,7 @@
         if (dev.last_battery_pct !== null && dev.last_battery_pct !== undefined) {
           const bPill = document.createElement("span");
           bPill.className = "stat-pill";
-          bPill.textContent = String(dev.last_battery_pct) + "%";
+          bPill.textContent = formatBatteryLevel(dev.last_battery_pct);
           stats.appendChild(bPill);
         }
         if (dev._cached_report_count !== null && dev._cached_report_count !== undefined) {
@@ -2365,18 +2546,74 @@
       document.getElementById("detail-note-text").textContent = "";
 
       setMetricTiles(dev.last_battery_pct, dev._cached_report_count ?? null, dev.last_report_at_unix ?? null);
+      setMapsCoords(null, null);
+      renderRecentReports([]);
       applyRangeBoundsAndPreset(activePresetHours || 168);
 
       navTo("device");
     }
 
+    function formatRecentTimestamp(unixSec) {
+      if (!unixSec) return "—";
+      const d = new Date(unixSec * 1000);
+      if (Number.isNaN(d.getTime())) return "—";
+      return d.toLocaleString(undefined, {
+        month: "short",
+        day: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+      });
+    }
+
+    function renderRecentReports(reports) {
+      const wrap = document.getElementById("detail-recent-wrap");
+      const list = document.getElementById("detail-recent-list");
+      if (!wrap || !list) return;
+      list.innerHTML = "";
+      const items = Array.isArray(reports) ? reports : [];
+      if (!items.length) {
+        wrap.classList.add("hidden");
+        return;
+      }
+      items.forEach((item) => {
+        const row = document.createElement("div");
+        row.className = "recent-row";
+        const ts = document.createElement("span");
+        ts.className = "recent-ts";
+        ts.textContent = formatRecentTimestamp(item && item.observed_at_unix);
+        const pill = document.createElement("span");
+        pill.className = "recent-pill";
+        pill.textContent = formatBatteryLevel(item ? item.battery_pct : null);
+        row.appendChild(ts);
+        row.appendChild(pill);
+        list.appendChild(row);
+      });
+      wrap.classList.remove("hidden");
+    }
+
+    function formatBatteryLevel(pct) {
+      if (pct === null || pct === undefined) return "—";
+      if (pct >= 80) return "Full";
+      if (pct >= 35) return "Medium";
+      if (pct >= 15) return "Low";
+      return "Critical";
+    }
+
     function setMetricTiles(batteryPct, reportCount, lastSeenUnix) {
       const bEl = document.getElementById("metric-battery");
+      const bSub = document.getElementById("metric-battery-sub");
       const rEl = document.getElementById("metric-reports");
       const lEl = document.getElementById("metric-last-seen");
       const lSub = document.getElementById("metric-last-seen-sub");
 
-      bEl.textContent = batteryPct !== null && batteryPct !== undefined ? batteryPct + "%" : "—";
+      if (batteryPct !== null && batteryPct !== undefined) {
+        bEl.textContent = formatBatteryLevel(batteryPct);
+        if (bSub) bSub.textContent = "Last reported";
+      } else {
+        bEl.textContent = "—";
+        if (bSub) bSub.textContent = "Last reported";
+      }
       rEl.textContent = reportCount !== null && reportCount !== undefined ? String(reportCount) : "—";
       if (lastSeenUnix) {
         lEl.textContent = formatRelativeOrDate(lastSeenUnix);
@@ -2459,8 +2696,12 @@
           const batteryPct = res && res.battery_pct !== undefined ? res.battery_pct : null;
           const reportCount = res && res.report_count !== undefined ? res.report_count : null;
           const lastSeenUnix = res && res.last_seen_unix !== undefined ? res.last_seen_unix : null;
+          const lat = res && typeof res.latitude === "number" ? res.latitude : null;
+          const lon = res && typeof res.longitude === "number" ? res.longitude : null;
 
           setMetricTiles(batteryPct, reportCount, lastSeenUnix);
+          setMapsCoords(lat, lon);
+          renderRecentReports(res && res.recent_reports);
 
           // Update cached values locally so Home reflects them immediately
           dev.last_battery_pct = batteryPct;
@@ -2639,7 +2880,7 @@
           keyEl.textContent = truncateMiddle(lastArtifactLabel, 24);
           keyEl.title = lastArtifactLabel;
         } else {
-          keyEl.textContent = mode === "bs" ? "Apple ID / seed" : "Not generated";
+          keyEl.textContent = mode === "bs" ? "Apple Account / seed" : "Not generated";
         }
       }
       const viewer = document.getElementById("final-viewer");
@@ -2802,19 +3043,99 @@
       const trackerPath = val("trackerPath").trim();
       const outPath = val("seedOut").trim() || joinPath(defaultDataDir, "findmy_seed.txt");
       if (!trackerPath) {
-        showBox("key-status", "Enter a tracker backup file path.", "err");
+        showBox("import-status", "Enter a tracker backup file path.", "err");
         return;
       }
       await withBusy(btn, async () => {
         clearConfirmRow();
-        showBox("key-status", "Exporting seed file…");
+        showBox("import-status", "Exporting seed file…");
         try {
           const res = await invoke("export_seed", { trackerPath, outPath });
-          showBox("key-status", res, "ok");
+          showBox("import-status", res, "ok");
           lastKeyFingerprint = "";
           showConfirmRow(outPath, outPath);
         } catch (e) {
-          showBox("key-status", "Error: " + e, "err");
+          showBox("import-status", "Error: " + e, "err");
+        }
+      });
+    }
+
+    async function revealDataDir(btn) {
+      if (!defaultDataDir) return;
+      await withBusy(btn, async () => {
+        try {
+          await invoke("reveal_in_finder", { path: defaultDataDir });
+        } catch (e) {
+          showBox("import-status", "Could not open folder: " + e, "err");
+        }
+      });
+    }
+
+    async function pickFileInto(inputId, title, filterExt) {
+      try {
+        const chosen = await invoke("pick_file", { title, filterExt: filterExt || null });
+        if (chosen) {
+          const el = document.getElementById(inputId);
+          if (el) el.value = String(chosen);
+        }
+      } catch (e) {
+        const box = inputId === "trackerPath" ? "import-status" : "settings-status";
+        showBox(box, "Could not open file picker: " + e, "err");
+      }
+    }
+
+    async function browseCoreAdi(btn) {
+      await withBusy(btn, () => pickFileInto("apple-coreadi", "Select CoreADI.x86_64", "x86_64"));
+    }
+
+    async function browseMachineJson(btn) {
+      await withBusy(btn, () => pickFileInto("apple-machine", "Select machine.json", "json"));
+    }
+
+    async function browseTrackerPath(btn) {
+      await withBusy(btn, () => pickFileInto("trackerPath", "Select tracker backup", "json"));
+    }
+
+    async function exportDevicesBackup(btn) {
+      await withBusy(btn, async () => {
+        try {
+          const destPath = await invoke("pick_save_file", {
+            title: "Export devices backup",
+            defaultName: "findmykindle-devices.json",
+          });
+          if (!destPath) return;
+          const res = await invoke("export_devices_backup", { destPath });
+          showBox("import-status", String(res || "Exported devices backup to " + destPath), "ok");
+        } catch (e) {
+          showBox("import-status", "Export failed: " + e, "err");
+        }
+      });
+    }
+
+    async function importDevicesBackup(btn) {
+      await withBusy(btn, async () => {
+        try {
+          const srcPath = await invoke("pick_file", {
+            title: "Import devices backup",
+            filterExt: "json",
+          });
+          if (!srcPath) return;
+          const res = await invoke("import_devices_backup", { srcPath });
+          const next = Array.isArray(res)
+            ? res
+            : (res && Array.isArray(res.devices) ? res.devices : null);
+          const count = res && typeof res.imported === "number"
+            ? res.imported
+            : (next ? next.length : 0);
+          if (next) {
+            devices = next;
+            renderDevices();
+          } else {
+            await loadDevices();
+          }
+          showBox("import-status", "Imported / merged " + count + " device(s).", "ok");
+        } catch (e) {
+          showBox("import-status", "Import failed: " + e, "err");
         }
       });
     }
@@ -3102,7 +3423,7 @@
       const username = val("apple-email").trim();
       const password = val("apple-password");
       if (!username || !password) {
-        showBox("settings-status", "Enter your Apple ID email and password.", "err");
+        showBox("settings-status", "Enter your Apple Account email and password.", "err");
         return;
       }
       await withBusy(btn, async () => {
@@ -3411,6 +3732,11 @@
       "appleRefreshState(false, this)": (b) => appleRefreshState(false, b),
       "appleSaveState(this)": (b) => appleSaveState(b),
       "appleLogout(this)": (b) => appleLogout(b),
+      "openEmojiPicker('oh-tracker-emoji', this)": (b) => openEmojiPicker("oh-tracker-emoji", b),
+      "openEmojiPicker('apple-tracker-emoji', this)": (b) => openEmojiPicker("apple-tracker-emoji", b),
+      "applyCustomEmoji()": () => applyCustomEmoji(),
+      "openDeviceMaps('apple')": () => openDeviceMaps("apple"),
+      "openDeviceMaps('google')": () => openDeviceMaps("google"),
       "open2faModal()": () => open2faModal(),
       "close2faModal()": () => close2faModal(),
       "appleLoadRecoveryDevices(this)": (b) => appleLoadRecoveryDevices(b),
@@ -3418,6 +3744,13 @@
       "appleSend2faCode(this)": (b) => appleSend2faCode(b),
       "appleSubmit2faCode(this)": (b) => appleSubmit2faCode(b),
       "exportSeed(this)": (b) => exportSeed(b),
+      "browseCoreAdi(this)": (b) => browseCoreAdi(b),
+      "browseMachineJson(this)": (b) => browseMachineJson(b),
+      "browseTrackerPath(this)": (b) => browseTrackerPath(b),
+      "exportDevicesBackup(this)": (b) => exportDevicesBackup(b),
+      "importDevicesBackup(this)": (b) => importDevicesBackup(b),
+      "revealDataDir(this)": (b) => revealDataDir(b),
+      "copyStatus('import-status', this)": (b) => copyStatus("import-status", b),
       "copyStatus('key-status', this)": (b) => copyStatus("key-status", b),
       "copyStatus('kindle-status', this)": (b) => copyStatus("kindle-status", b),
       "copyStatus('settings-status', this)": (b) => copyStatus("settings-status", b),
@@ -3495,6 +3828,100 @@
           }
         }
       }
+    });
+
+    let activeMapsLat = null;
+    let activeMapsLon = null;
+
+    function setMapsCoords(lat, lon) {
+      activeMapsLat = typeof lat === "number" && Number.isFinite(lat) ? lat : null;
+      activeMapsLon = typeof lon === "number" && Number.isFinite(lon) ? lon : null;
+      const row = document.getElementById("detail-maps-row");
+      if (row) row.classList.toggle("hidden", activeMapsLat === null || activeMapsLon === null);
+    }
+
+    async function openDeviceMaps(provider) {
+      if (activeMapsLat === null || activeMapsLon === null) return;
+      const dev = devices.find((d) => d.id === activeDeviceId);
+      const label = encodeURIComponent((dev && dev.name) || "Kindle");
+      const url = provider === "google"
+        ? `https://www.google.com/maps?q=${activeMapsLat},${activeMapsLon}`
+        : `https://maps.apple.com/?ll=${activeMapsLat},${activeMapsLon}&q=${label}`;
+      try {
+        await invoke("open_maps_url", { url });
+      } catch (e) {
+        showBox("detail-status", "Could not open Maps: " + e, "err");
+      }
+    }
+
+    // ── Compact Emoji Picker (curated Find My item set) ───────────────────
+    const ITEM_EMOJIS = [
+      "📖", "📚", "📝", "📓", "🎒", "💼",
+      "👜", "🧳", "🔑", "🎧", "💻", "📱",
+      "⌚", "📷", "🎮", "🚲", "🚗", "🛵",
+      "🛴", "☂️", "👓", "🧢", "👟", "🎸",
+      "🐶", "🐱", "🏠", "🏕️", "🔦", "⭐",
+    ];
+    let activeEmojiTargetId = "";
+
+    function setEmojiValue(targetId, emoji) {
+      const clean = String(emoji || "").trim() || "📖";
+      const input = document.getElementById(targetId);
+      const glyph = document.getElementById(targetId + "-glyph");
+      if (input) input.value = clean;
+      if (glyph) glyph.textContent = clean;
+    }
+
+    function closeEmojiPicker() {
+      const pop = document.getElementById("emoji-popover");
+      if (pop) pop.classList.add("hidden");
+      activeEmojiTargetId = "";
+    }
+
+    function openEmojiPicker(targetId, btn) {
+      const pop = document.getElementById("emoji-popover");
+      const grid = document.getElementById("emoji-grid");
+      const custom = document.getElementById("emoji-custom-input");
+      if (!pop || !grid || !btn) return;
+      if (!pop.classList.contains("hidden") && activeEmojiTargetId === targetId) {
+        closeEmojiPicker();
+        return;
+      }
+      activeEmojiTargetId = targetId;
+      const current = (document.getElementById(targetId)?.value || "📖").trim();
+      grid.innerHTML = "";
+      ITEM_EMOJIS.forEach((em) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "emoji-choice" + (em === current ? " selected" : "");
+        b.textContent = em;
+        b.addEventListener("click", () => {
+          setEmojiValue(targetId, em);
+          closeEmojiPicker();
+        });
+        grid.appendChild(b);
+      });
+      if (custom) custom.value = "";
+      pop.classList.remove("hidden");
+      const rect = btn.getBoundingClientRect();
+      const left = Math.min(Math.max(12, rect.right - 268), window.innerWidth - 280);
+      const top = rect.bottom + 6 + 240 > window.innerHeight ? Math.max(12, rect.top - 246) : rect.bottom + 6;
+      pop.style.left = left + "px";
+      pop.style.top = top + "px";
+    }
+
+    function applyCustomEmoji() {
+      if (!activeEmojiTargetId) return;
+      const v = (document.getElementById("emoji-custom-input")?.value || "").trim();
+      if (v) setEmojiValue(activeEmojiTargetId, v);
+      closeEmojiPicker();
+    }
+
+    document.addEventListener("click", (ev) => {
+      const pop = document.getElementById("emoji-popover");
+      if (!pop || pop.classList.contains("hidden")) return;
+      if (ev.target.closest("#emoji-popover") || ev.target.closest(".emoji-picker-btn")) return;
+      closeEmojiPicker();
     });
 
     (function initOtpBoxes() {

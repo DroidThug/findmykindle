@@ -22,7 +22,14 @@ pub struct DeviceRecord {
     pub last_report_at_unix: Option<i64>,
 }
 
-/// Summary status returned to the UI. Never includes raw latitude or longitude.
+/// Single report entry for status history (never contains coordinates).
+#[derive(Debug, Clone, Serialize)]
+pub struct ReportSummaryItem {
+    pub observed_at_unix: i64,
+    pub battery_pct: Option<u8>,
+}
+
+/// Summary status returned to the UI, including latest coordinates only for Maps links.
 #[derive(Debug, Clone, Serialize)]
 pub struct DeviceStatusDto {
     pub device_id: String,
@@ -31,7 +38,36 @@ pub struct DeviceStatusDto {
     pub battery_pct: Option<u8>,
     pub report_count: usize,
     pub last_seen_unix: Option<i64>,
+    pub latitude: Option<f64>,
+    pub longitude: Option<f64>,
+    pub recent_reports: Vec<ReportSummaryItem>,
     pub note: Option<String>,
+}
+
+/// Open an Apple Maps or Google Maps URL in the OS default browser.
+/// Strictly allow-lists Maps HTTPS origins so arbitrary URLs cannot be launched.
+#[tauri::command]
+pub fn open_maps_url(url: String) -> Result<(), String> {
+    let trimmed = url.trim();
+    let allowed = trimmed.starts_with("https://maps.apple.com/")
+        || trimmed.starts_with("https://www.google.com/maps");
+    if !allowed {
+        return Err("Only Apple Maps and Google Maps links are allowed.".into());
+    }
+    #[cfg(target_os = "macos")]
+    let status = std::process::Command::new("open").arg(trimmed).status();
+    #[cfg(target_os = "windows")]
+    let status = std::process::Command::new("cmd")
+        .args(["/C", "start", "", trimmed])
+        .status();
+    #[cfg(all(not(target_os = "macos"), not(target_os = "windows")))]
+    let status = std::process::Command::new("xdg-open").arg(trimmed).status();
+
+    match status {
+        Ok(s) if s.success() => Ok(()),
+        Ok(s) => Err(format!("Could not open browser (exit {s}).")),
+        Err(e) => Err(format!("Could not open browser: {e}")),
+    }
 }
 
 /// Platform-standard application data directory for `findmykindle`.
@@ -177,6 +213,260 @@ pub fn save_device(device: DeviceRecord) -> Result<Vec<DeviceRecord>, String> {
 pub fn remove_device(id: String) -> Result<Vec<DeviceRecord>, String> {
     let mut devices = load_devices_from_disk()?;
     devices.retain(|d| d.id != id);
+    save_devices_to_disk(&devices)?;
+    Ok(devices)
+}
+
+#[cfg(target_os = "macos")]
+fn escape_applescript_str(s: &str) -> String {
+    s.replace('\\', "\\\\").replace('"', "\\\"")
+}
+
+#[cfg(target_os = "windows")]
+fn escape_ps_single_quoted(s: &str) -> String {
+    s.replace('\'', "''")
+}
+
+/// Open a native OS file chooser dialog (zero extra dependencies).
+/// Returns `Ok(None)` if the user cancels.
+#[tauri::command]
+pub fn pick_file(title: String, filter_ext: Option<String>) -> Result<Option<String>, String> {
+    let ext = filter_ext
+        .map(|s| s.trim().trim_start_matches('.').to_string())
+        .filter(|s| !s.is_empty());
+
+    #[cfg(target_os = "macos")]
+    {
+        let escaped_title = escape_applescript_str(&title);
+        let type_clause = match ext.as_deref() {
+            Some(e) => format!(" of type {{\"{}\"}}", escape_applescript_str(e)),
+            None => String::new(),
+        };
+        let script = format!("POSIX path of (choose file with prompt \"{escaped_title}\"{type_clause})");
+        let output = std::process::Command::new("osascript")
+            .args(["-e", &script])
+            .output()
+            .map_err(|e| format!("Failed to run osascript: {e}"))?;
+        if output.status.success() {
+            let path = String::from_utf8_lossy(&output.stdout).trim().to_string();
+            return Ok(if path.is_empty() { None } else { Some(path) });
+        }
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        if stderr.contains("-128") {
+            return Ok(None);
+        }
+        Err(format!("File picker failed: {}", stderr.trim()))
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        let escaped_title = escape_ps_single_quoted(&title);
+        let filter = match ext.as_deref() {
+            Some(e) => {
+                let ee = escape_ps_single_quoted(e);
+                format!("{ee} files (*.{ee})|*.{ee}|All files (*.*)|*.*")
+            }
+            None => "All files (*.*)|*.*".to_string(),
+        };
+        let script = format!(
+            "Add-Type -AssemblyName System.Windows.Forms; \
+             $d = New-Object System.Windows.Forms.OpenFileDialog; \
+             $d.Title = '{escaped_title}'; \
+             $d.Filter = '{filter}'; \
+             if ($d.ShowDialog() -eq 'OK') {{ Write-Output $d.FileName }}"
+        );
+        let output = std::process::Command::new("powershell")
+            .args(["-NoProfile", "-Command", &script])
+            .output()
+            .map_err(|e| format!("Failed to run PowerShell: {e}"))?;
+        if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            return Err(format!("File picker failed: {}", stderr.trim()));
+        }
+        let path = String::from_utf8_lossy(&output.stdout).trim().to_string();
+        Ok(if path.is_empty() { None } else { Some(path) })
+    }
+
+    #[cfg(all(not(target_os = "macos"), not(target_os = "windows")))]
+    {
+        let mut zenity = std::process::Command::new("zenity");
+        zenity.args(["--file-selection", &format!("--title={title}")]);
+        if let Some(ref e) = ext {
+            zenity.arg(format!("--file-filter=*.{e}"));
+        }
+        match zenity.output() {
+            Ok(output) => {
+                if output.status.success() {
+                    let path = String::from_utf8_lossy(&output.stdout).trim().to_string();
+                    Ok(if path.is_empty() { None } else { Some(path) })
+                } else if output.status.code() == Some(1) {
+                    Ok(None)
+                } else {
+                    let stderr = String::from_utf8_lossy(&output.stderr);
+                    Err(format!("File picker failed: {}", stderr.trim()))
+                }
+            }
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+                let mut kdialog = std::process::Command::new("kdialog");
+                kdialog.arg("--getopenfilename");
+                kdialog.arg(".");
+                if let Some(ref e) = ext {
+                    kdialog.arg(format!("*.{e}"));
+                }
+                kdialog.args(["--title", &title]);
+                let output = kdialog
+                    .output()
+                    .map_err(|e| format!("Neither zenity nor kdialog is available: {e}"))?;
+                if output.status.success() {
+                    let path = String::from_utf8_lossy(&output.stdout).trim().to_string();
+                    Ok(if path.is_empty() { None } else { Some(path) })
+                } else if output.status.code() == Some(1) {
+                    Ok(None)
+                } else {
+                    let stderr = String::from_utf8_lossy(&output.stderr);
+                    Err(format!("File picker failed: {}", stderr.trim()))
+                }
+            }
+            Err(err) => Err(format!("Failed to run zenity: {err}")),
+        }
+    }
+}
+
+/// Open a native OS save file dialog (zero extra dependencies).
+/// Returns `Ok(None)` if the user cancels.
+#[tauri::command]
+pub fn pick_save_file(title: String, default_name: String) -> Result<Option<String>, String> {
+    #[cfg(target_os = "macos")]
+    {
+        let escaped_title = escape_applescript_str(&title);
+        let escaped_name = escape_applescript_str(&default_name);
+        let script = format!(
+            "POSIX path of (choose file name with prompt \"{escaped_title}\" default name \"{escaped_name}\")"
+        );
+        let output = std::process::Command::new("osascript")
+            .args(["-e", &script])
+            .output()
+            .map_err(|e| format!("Failed to run osascript: {e}"))?;
+        if output.status.success() {
+            let path = String::from_utf8_lossy(&output.stdout).trim().to_string();
+            return Ok(if path.is_empty() { None } else { Some(path) });
+        }
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        if stderr.contains("-128") {
+            return Ok(None);
+        }
+        Err(format!("Save dialog failed: {}", stderr.trim()))
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        let escaped_title = escape_ps_single_quoted(&title);
+        let escaped_name = escape_ps_single_quoted(&default_name);
+        let script = format!(
+            "Add-Type -AssemblyName System.Windows.Forms; \
+             $d = New-Object System.Windows.Forms.SaveFileDialog; \
+             $d.Title = '{escaped_title}'; \
+             $d.FileName = '{escaped_name}'; \
+             if ($d.ShowDialog() -eq 'OK') {{ Write-Output $d.FileName }}"
+        );
+        let output = std::process::Command::new("powershell")
+            .args(["-NoProfile", "-Command", &script])
+            .output()
+            .map_err(|e| format!("Failed to run PowerShell: {e}"))?;
+        if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            return Err(format!("Save dialog failed: {}", stderr.trim()));
+        }
+        let path = String::from_utf8_lossy(&output.stdout).trim().to_string();
+        Ok(if path.is_empty() { None } else { Some(path) })
+    }
+
+    #[cfg(all(not(target_os = "macos"), not(target_os = "windows")))]
+    {
+        let mut zenity = std::process::Command::new("zenity");
+        zenity.args([
+            "--file-selection",
+            "--save",
+            "--confirm-overwrite",
+            &format!("--title={title}"),
+            &format!("--filename={default_name}"),
+        ]);
+        match zenity.output() {
+            Ok(output) => {
+                if output.status.success() {
+                    let path = String::from_utf8_lossy(&output.stdout).trim().to_string();
+                    Ok(if path.is_empty() { None } else { Some(path) })
+                } else if output.status.code() == Some(1) {
+                    Ok(None)
+                } else {
+                    let stderr = String::from_utf8_lossy(&output.stderr);
+                    Err(format!("Save dialog failed: {}", stderr.trim()))
+                }
+            }
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+                let output = std::process::Command::new("kdialog")
+                    .args(["--getsavefilename", &default_name, "--title", &title])
+                    .output()
+                    .map_err(|e| format!("Neither zenity nor kdialog is available: {e}"))?;
+                if output.status.success() {
+                    let path = String::from_utf8_lossy(&output.stdout).trim().to_string();
+                    Ok(if path.is_empty() { None } else { Some(path) })
+                } else if output.status.code() == Some(1) {
+                    Ok(None)
+                } else {
+                    let stderr = String::from_utf8_lossy(&output.stderr);
+                    Err(format!("Save dialog failed: {}", stderr.trim()))
+                }
+            }
+            Err(err) => Err(format!("Failed to run zenity: {err}")),
+        }
+    }
+}
+
+/// Export `devices.json` atomically (`0600` on Unix) to `dest_path`.
+#[tauri::command]
+pub fn export_devices_backup(dest_path: String) -> Result<String, String> {
+    let dest = dest_path.trim();
+    if dest.is_empty() {
+        return Err("Destination path must not be empty.".into());
+    }
+    let devices = load_devices_from_disk()?;
+    let json = serde_json::to_vec_pretty(&devices)
+        .map_err(|e| format!("Failed to serialize devices: {e}"))?;
+    write_private_file(Path::new(dest), &json)?;
+    Ok(format!("Exported {} device(s) to {dest}", devices.len()))
+}
+
+/// Import a `devices.json` backup, validate records, upsert by `id`, and save atomically (`0600`).
+#[tauri::command]
+pub fn import_devices_backup(src_path: String) -> Result<Vec<DeviceRecord>, String> {
+    let src = src_path.trim();
+    if src.is_empty() {
+        return Err("Source path must not be empty.".into());
+    }
+    let raw = fs::read_to_string(src)
+        .map_err(|e| format!("Failed to read backup file {src}: {e}"))?;
+    let imported: Vec<DeviceRecord> = serde_json::from_str(&raw)
+        .map_err(|e| format!("Failed to parse backup file {src}: {e}"))?;
+    for rec in &imported {
+        if rec.id.trim().is_empty() {
+            return Err("Backup contains a device with an empty id.".into());
+        }
+        if rec.mode != "oh" && rec.mode != "bs" {
+            return Err(format!(
+                "Backup contains device '{}' with invalid mode '{}' (expected 'oh' or 'bs').",
+                rec.id, rec.mode
+            ));
+        }
+    }
+    let mut devices = load_devices_from_disk()?;
+    for rec in imported {
+        if let Some(existing) = devices.iter_mut().find(|d| d.id == rec.id) {
+            *existing = rec;
+        } else {
+            devices.push(rec);
+        }
+    }
     save_devices_to_disk(&devices)?;
     Ok(devices)
 }

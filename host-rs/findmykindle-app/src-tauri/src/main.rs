@@ -38,7 +38,7 @@ fn apple_backend_status() -> AppleBackendStatus {
     {
         AppleBackendStatus {
             enabled: true,
-            message: "Sign in with your Apple ID to connect your Kindle.".into(),
+            message: "Sign in with your Apple Account to connect your Kindle.".into(),
         }
     }
     #[cfg(not(feature = "apple-core"))]
@@ -157,8 +157,11 @@ fn fetch_device_status(
             battery_pct: device.last_battery_pct,
             report_count: 0,
             last_seen_unix: device.last_report_at_unix,
+            latitude: None,
+            longitude: None,
+            recent_reports: Vec::new(),
             note: Some(
-                "No built-in report source for OpenHaystack. Use OpenTagViewer or go-haystack."
+                "Custom Key devices don't have a built-in report source yet. View location in OpenTagViewer, go-haystack, or OpenHaystack."
                     .into(),
             ),
         })
@@ -195,6 +198,11 @@ fn main() {
                 devices::list_devices,
                 devices::save_device,
                 devices::remove_device,
+                devices::open_maps_url,
+                devices::pick_file,
+                devices::pick_save_file,
+                devices::export_devices_backup,
+                devices::import_devices_backup,
                 generate_keys,
                 export_seed,
                 pair_kindle,
@@ -217,6 +225,11 @@ fn main() {
                 devices::list_devices,
                 devices::save_device,
                 devices::remove_device,
+                devices::open_maps_url,
+                devices::pick_file,
+                devices::pick_save_file,
+                devices::export_devices_backup,
+                devices::import_devices_backup,
                 generate_keys,
                 export_seed,
                 pair_kindle,

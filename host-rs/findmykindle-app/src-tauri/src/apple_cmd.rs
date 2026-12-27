@@ -2,6 +2,7 @@
 
 use crate::devices::{
     load_devices_from_disk, save_devices_to_disk, write_private_file, DeviceStatusDto,
+    ReportSummaryItem,
 };
 use findmykindle_core::apple::cloudkit::client::CloudKitClient;
 use findmykindle_core::apple::cloudkit::pcs::{unwrap_protection, ObjectSignature, ShareProtection};
@@ -9,7 +10,9 @@ use findmykindle_core::apple::cloudkit::CloudKitApi;
 use findmykindle_core::apple::keychain::escrow::EscrowRecord;
 use findmykindle_core::apple::keychain::session::KeychainSession;
 use findmykindle_core::apple::login::{bundles, LoginResult, LoginState, SecondFactorMethod};
-use findmykindle_core::apple::reports::{AccessoryKeys, ReportClient};
+use findmykindle_core::apple::reports::{
+    AccessoryKeys, KeyPair, KeyPairType, LocationReport, ReportClient,
+};
 use findmykindle_core::apple::session::{zeroize_password, OpenFinderSession};
 use findmykindle_core::beacon_store::select_zone_signing_key;
 use findmykindle_core::cloudkit_save::{
@@ -240,6 +243,115 @@ fn battery_pct_from_status(status: u8) -> u8 {
         2 => 20,  // Low (10-29%)
         _ => 5,   // Critical (< 10%)
     }
+}
+
+fn decode_hex_28(s: &str) -> Option<[u8; 28]> {
+    if s.len() != 56 {
+        return None;
+    }
+    let bytes = s.as_bytes();
+    let mut out = [0u8; 28];
+    for i in 0..28 {
+        let hi = (bytes[i * 2] as char).to_digit(16)?;
+        let lo = (bytes[i * 2 + 1] as char).to_digit(16)?;
+        out[i] = ((hi << 4) | lo) as u8;
+    }
+    Some(out)
+}
+
+/// Parse a 28-byte P-224 private key from raw bytes, 56 hex chars, base64, or `kindle.keys`.
+fn parse_static_private_key(path: &Path, name: &str) -> Result<KeyPair, String> {
+    let raw = std::fs::read(path)
+        .map_err(|e| format!("Failed to read key file {}: {e}", path.display()))?;
+    if raw.len() == 28 {
+        return KeyPair::new(&raw, KeyPairType::Primary, Some(name.to_string()))
+            .map_err(|e| format!("Invalid raw 28-byte P-224 private key: {e}"));
+    }
+    let text = std::str::from_utf8(&raw)
+        .map_err(|_| "Key file is not raw 28 bytes or valid UTF-8 (hex/base64/kindle.keys).".to_string())?;
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return Err(format!("Key file {} is empty.", path.display()));
+    }
+
+    // Handle `kindle.keys` format (`Private key: <base64>`).
+    for line in trimmed.lines() {
+        let l = line.trim();
+        if let Some(rest) = l.strip_prefix("Private key:") {
+            let b64 = rest.trim();
+            let kp = KeyPair::from_b64(b64)
+                .map_err(|e| format!("Invalid base64 private key in kindle.keys: {e}"))?;
+            return KeyPair::new(
+                &kp.private_key_bytes(),
+                KeyPairType::Primary,
+                Some(name.to_string()),
+            )
+            .map_err(|e| format!("Invalid P-224 private key in kindle.keys: {e}"));
+        }
+    }
+
+    // 56 hex characters -> 28 bytes.
+    if let Some(bytes) = decode_hex_28(trimmed) {
+        return KeyPair::new(&bytes, KeyPairType::Primary, Some(name.to_string()))
+            .map_err(|e| format!("Invalid hex P-224 private key: {e}"));
+    }
+
+    // Base64 decoding to 28 bytes.
+    if let Ok(kp) = KeyPair::from_b64(trimmed) {
+        return KeyPair::new(
+            &kp.private_key_bytes(),
+            KeyPairType::Primary,
+            Some(name.to_string()),
+        )
+        .map_err(|e| format!("Invalid base64 P-224 private key: {e}"));
+    }
+
+    Err("Key file does not contain a valid 28-byte P-224 private key (expected raw 28 bytes, 56 hex chars, base64, or kindle.keys).".into())
+}
+
+fn summarize_reports(
+    reports: &[LocationReport],
+    clamped_start: i64,
+    clamped_end: i64,
+) -> (usize, Option<i64>, Option<u8>, Option<f64>, Option<f64>, Vec<ReportSummaryItem>) {
+    let mut report_count = 0usize;
+    let mut last_seen_unix: Option<i64> = None;
+    let mut battery_pct: Option<u8> = None;
+    let mut latitude: Option<f64> = None;
+    let mut longitude: Option<f64> = None;
+    let mut recent_reports: Vec<ReportSummaryItem> = Vec::new();
+
+    for report in reports {
+        let ts = report.observed_at.unix_timestamp();
+        if ts < clamped_start || ts > clamped_end {
+            continue;
+        }
+        report_count += 1;
+        let rep_bat = report
+            .metadata
+            .get("status")
+            .and_then(|s| s.parse::<u8>().ok())
+            .map(battery_pct_from_status);
+        recent_reports.push(ReportSummaryItem {
+            observed_at_unix: ts,
+            battery_pct: rep_bat,
+        });
+        if last_seen_unix.is_none_or(|prev| ts >= prev) {
+            last_seen_unix = Some(ts);
+            if report.latitude.is_finite() && report.longitude.is_finite() {
+                latitude = Some(report.latitude);
+                longitude = Some(report.longitude);
+            }
+            if rep_bat.is_some() {
+                battery_pct = rep_bat;
+            }
+        }
+    }
+
+    recent_reports.sort_by(|a, b| b.observed_at_unix.cmp(&a.observed_at_unix));
+    recent_reports.truncate(15);
+
+    (report_count, last_seen_unix, battery_pct, latitude, longitude, recent_reports)
 }
 
 #[tauri::command]
@@ -769,16 +881,129 @@ pub async fn fetch_device_status(
         .ok_or_else(|| format!("Device '{device_id}' not found."))?;
 
     if device.mode != "bs" {
+        let session_opt = state.session.lock().map_err(|_| "lock poisoned")?.as_ref().cloned();
+        let logged_in = match session_opt.as_ref() {
+            Some(s) => s.login_state().await == LoginState::LoggedIn,
+            None => false,
+        };
+        if !logged_in {
+            return Ok(DeviceStatusDto {
+                device_id: device.id,
+                source: "openhaystack".into(),
+                battery_pct: device.last_battery_pct,
+                report_count: 0,
+                last_seen_unix: device.last_report_at_unix,
+                latitude: None,
+                longitude: None,
+                recent_reports: Vec::new(),
+                note: Some(
+                    "Sign in to your Apple Account in Settings to fetch reports, or view in OpenTagViewer / go-haystack."
+                        .into(),
+                ),
+            });
+        }
+        let session = session_opt.unwrap();
+
+        let key_path = match device
+            .seed_path
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            Some(p) => PathBuf::from(p),
+            None => {
+                return Ok(DeviceStatusDto {
+                    device_id: device.id,
+                    source: "openhaystack".into(),
+                    battery_pct: device.last_battery_pct,
+                    report_count: 0,
+                    last_seen_unix: device.last_report_at_unix,
+                    latitude: None,
+                    longitude: None,
+                    recent_reports: Vec::new(),
+                    note: Some(
+                        "No private key file (kindle.keys or 28-byte P-224 key) recorded for this Custom Key device. View in OpenTagViewer / go-haystack."
+                            .into(),
+                    ),
+                });
+            }
+        };
+
+        if !key_path.is_file() {
+            return Ok(DeviceStatusDto {
+                device_id: device.id,
+                source: "openhaystack".into(),
+                battery_pct: device.last_battery_pct,
+                report_count: 0,
+                last_seen_unix: device.last_report_at_unix,
+                latitude: None,
+                longitude: None,
+                recent_reports: Vec::new(),
+                note: Some(format!(
+                    "Key file not found at {}. View in OpenTagViewer / go-haystack.",
+                    key_path.display()
+                )),
+            });
+        }
+
+        let key_pair = match parse_static_private_key(&key_path, &device.name) {
+            Ok(kp) => kp,
+            Err(err) => {
+                return Ok(DeviceStatusDto {
+                    device_id: device.id,
+                    source: "openhaystack".into(),
+                    battery_pct: device.last_battery_pct,
+                    report_count: 0,
+                    last_seen_unix: device.last_report_at_unix,
+                    latitude: None,
+                    longitude: None,
+                    recent_reports: Vec::new(),
+                    note: Some(format!("{err} View in OpenTagViewer / go-haystack.")),
+                });
+            }
+        };
+
+        let client = ReportClient::new(session.account()).with_max_requests(Some(6));
+        let results = client
+            .fetch_key_history(&[key_pair])
+            .await
+            .map_err(|e| e.to_string())?;
+        let reports: &[LocationReport] = results
+            .first()
+            .map(|(_, res)| res.reports.as_slice())
+            .unwrap_or(&[]);
+
+        let (report_count, last_seen_unix, battery_pct, latitude, longitude, recent_reports) =
+            summarize_reports(reports, clamped_start, clamped_end);
+
+        if last_seen_unix.is_some() {
+            if let Ok(mut list) = load_devices_from_disk() {
+                if let Some(rec) = list.iter_mut().find(|d| d.id == device.id) {
+                    if battery_pct.is_some() {
+                        rec.last_battery_pct = battery_pct;
+                    }
+                    rec.last_report_at_unix = last_seen_unix;
+                    let _ = save_devices_to_disk(&list);
+                }
+            }
+        }
+
+        let note = if report_count == 0 {
+            Some("No reports found in the selected time window for this custom key.".into())
+        } else {
+            None
+        };
+
         return Ok(DeviceStatusDto {
             device_id: device.id,
-            source: "openhaystack".into(),
-            battery_pct: device.last_battery_pct,
-            report_count: 0,
-            last_seen_unix: device.last_report_at_unix,
-            note: Some(
-                "No built-in report source for OpenHaystack. Use OpenTagViewer or go-haystack."
-                    .into(),
-            ),
+            source: "apple".into(),
+            battery_pct: battery_pct.or(device.last_battery_pct),
+            report_count,
+            last_seen_unix: last_seen_unix.or(device.last_report_at_unix),
+            latitude,
+            longitude,
+            recent_reports,
+            note,
         });
     }
 
@@ -799,6 +1024,9 @@ pub async fn fetch_device_status(
                 battery_pct: device.last_battery_pct,
                 report_count: 0,
                 last_seen_unix: device.last_report_at_unix,
+                latitude: None,
+                longitude: None,
+                recent_reports: Vec::new(),
                 note: Some("No findmy_seed.txt path recorded for this device.".into()),
             });
         }
@@ -828,26 +1056,9 @@ pub async fn fetch_device_status(
         .await
         .map_err(|e| e.to_string())?;
 
-    // Extract only non-coordinate metadata (count, latest timestamp, battery status).
-    let mut report_count = 0usize;
-    let mut last_seen_unix: Option<i64> = None;
-    let mut battery_pct: Option<u8> = None;
-
-    for report in &fetched.reports {
-        let ts = report.observed_at.unix_timestamp();
-        if ts < clamped_start || ts > clamped_end {
-            continue;
-        }
-        report_count += 1;
-        if last_seen_unix.is_none_or(|prev| ts >= prev) {
-            last_seen_unix = Some(ts);
-            if let Some(status_str) = report.metadata.get("status") {
-                if let Ok(status_byte) = status_str.parse::<u8>() {
-                    battery_pct = Some(battery_pct_from_status(status_byte));
-                }
-            }
-        }
-    }
+    // Extract count, latest timestamp, battery status, latest coords (for Maps buttons only), and recent list (no coords).
+    let (report_count, last_seen_unix, battery_pct, latitude, longitude, recent_reports) =
+        summarize_reports(&fetched.reports, clamped_start, clamped_end);
 
     if last_seen_unix.is_some() {
         if let Ok(mut list) = load_devices_from_disk() {
@@ -875,6 +1086,9 @@ pub async fn fetch_device_status(
         battery_pct: battery_pct.or(device.last_battery_pct),
         report_count,
         last_seen_unix: last_seen_unix.or(device.last_report_at_unix),
+        latitude,
+        longitude,
+        recent_reports,
         note,
     })
 }
