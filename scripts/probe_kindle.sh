@@ -89,7 +89,7 @@ if [ "$DO_HCI_TEST" = "1" ]; then
         stop btmanagerd >/dev/null 2>&1 || true
         sleep 1
 
-        "$TMP_BIN" --seed "$TMP_SEED" --interval-ms 100 --duration 5 2>&1 | grep -E '\[RESET\]|\[SET_RAND_ADDR\]|\[SET_ADV_PARAMS\]|\[SET_ADV_DATA\]|\[ADV_ENABLE_|status:|Broadcasting|error|fail' || true
+        "$TMP_BIN" --seed "$TMP_SEED" --interval-ms 100 --seconds 5 2>&1 | grep -E '\[RESET\]|\[SET_RAND_ADDR\]|\[SET_ADV_PARAMS\]|\[SET_ADV_DATA\]|\[ADV_ENABLE_|status:|Broadcasting|error|fail' || true
         echo "HCI_TEST_DONE"
     fi
 fi

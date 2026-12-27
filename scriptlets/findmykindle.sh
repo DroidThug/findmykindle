@@ -13,7 +13,11 @@ SETTINGS="${EXT_DIR}/settings.conf"
 SEED_LOCAL="/var/local/findmy_seed.txt"
 SEED_USB="/mnt/us/findmy_seed.txt"
 KEY_USB="/mnt/us/haystack.key"
-BIN="/mnt/us/haystack_beacon"
+if [ -f "${EXT_DIR}/bin/haystack_beacon" ]; then
+    BIN="${EXT_DIR}/bin/haystack_beacon"
+else
+    BIN="/mnt/us/haystack_beacon"
+fi
 ENABLED_FLAG="${EXT_DIR}/enabled"
 
 say() {
