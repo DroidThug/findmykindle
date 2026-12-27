@@ -29,7 +29,8 @@ jobs:
           cp haystack_beacon dist-kindle/extensions/kindle_findmy/bin/haystack_beacon
           cp scriptlets/findmykindle.sh dist-kindle/documents/findmykindle.sh
           cp upstart/findmykindle.conf dist-kindle/upstart/findmykindle.conf
-          (cd dist-kindle && zip -r ../findmykindle-kindle.zip extensions documents upstart)
+          cp LICENSE THIRD_PARTY_LICENSES.md dist-kindle/
+          (cd dist-kindle && zip -r ../findmykindle-kindle.zip extensions documents upstart LICENSE THIRD_PARTY_LICENSES.md)
 
       - name: Upload Kindle artifacts
         uses: actions/upload-artifact@v4
@@ -47,18 +48,37 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          path: findmykindle
+
+      - name: Checkout os-findmy-e (pinned)
+        uses: actions/checkout@v4
+        with:
+          repository: sacca97/os-findmy-e
+          ref: 374d838
+          path: esp32-findmy-integration/.deps/os-findmy-e
+
+      - name: Apply os-findmy-e patches
+        shell: bash
+        run: |
+          git -C esp32-findmy-integration/.deps/os-findmy-e apply "$PWD/findmykindle/patches/os-findmy-e-macos-x.patch"
+          git -C esp32-findmy-integration/.deps/os-findmy-e apply "$PWD/findmykindle/patches/os-findmy-e-gsa-app-headers.patch"
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
 
-      - name: Install Linux Tauri system deps
+      - name: Install Linux Tauri & build deps
         if: matrix.os == 'ubuntu-latest'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf cmake pkg-config libssl-dev
 
-      - name: Test findmykindle-core and build findmykindle-cli
-        run: cargo test --manifest-path host-rs/Cargo.toml
+      - name: Test findmykindle-core and smoke-test findmykindle-cli
+        run: |
+          cargo test --manifest-path findmykindle/host-rs/Cargo.toml
+          cargo run --manifest-path findmykindle/host-rs/Cargo.toml -p findmykindle-cli -- --help
 
-      - name: Check findmykindle-app (default features)
-        run: cargo check --manifest-path host-rs/findmykindle-app/src-tauri/Cargo.toml
+      - name: Check findmykindle-app (default and apple-core)
+        run: |
+          cargo check --manifest-path findmykindle/host-rs/findmykindle-app/src-tauri/Cargo.toml
+          cargo check --manifest-path findmykindle/host-rs/findmykindle-app/src-tauri/Cargo.toml --features apple-core

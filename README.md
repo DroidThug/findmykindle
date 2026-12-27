@@ -95,12 +95,23 @@ Copy these onto your Kindle's USB storage:
 
 ### 2. Run the desktop app
 
+For **Apple Find My** support (`--features apple-core`), first check out `os-findmy-e` next to this repo and apply the patches:
+
+```sh
+git clone https://github.com/sacca97/os-findmy-e ../esp32-findmy-integration/.deps/os-findmy-e
+git -C ../esp32-findmy-integration/.deps/os-findmy-e checkout 374d838
+git -C ../esp32-findmy-integration/.deps/os-findmy-e apply "$PWD/patches/os-findmy-e-macos-x.patch"
+git -C ../esp32-findmy-integration/.deps/os-findmy-e apply "$PWD/patches/os-findmy-e-gsa-app-headers.patch"
+```
+
+Then run the app:
+
 ```sh
 cd host-rs/findmykindle-app/src-tauri
 cargo run --features apple-core
 ```
 
-Drop `--features apple-core` if you only want Custom Key support.
+Drop `--features apple-core` if you only want Custom Key support (no `os-findmy-e` checkout needed).
 
 From **Add Device**, pick whichever mode fits:
 - **Custom Key** generates a keypair locally. You can track it in OpenTagViewer, go-haystack, or inside this app once signed into an Apple Account.
