@@ -191,6 +191,7 @@ pub async fn apple_login(
     )
     .map_err(|e| e.to_string())?;
 
+    let username = username.trim().to_string();
     let mut pw = password.into_bytes();
     let res = session.login(&username, &mut pw, true).await;
     zeroize_password(&mut pw);

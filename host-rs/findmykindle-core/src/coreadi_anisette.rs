@@ -80,6 +80,13 @@ fn generate_serial() -> String {
     )
 }
 
+fn random_hex_16_upper() -> String {
+    use rand_core::{OsRng, RngCore};
+    let mut b = [0u8; 16];
+    OsRng.fill_bytes(&mut b);
+    hex::encode_upper(b)
+}
+
 /// Generate a fresh unprovisioned virtual machine `MachineFile` with random UUIDs
 /// and the patched `Mac OS X;13.1;22C65` client info.
 pub fn generate_fresh_machine() -> MachineFile {
@@ -90,7 +97,7 @@ pub fn generate_fresh_machine() -> MachineFile {
         host_uuid,
         identity: crate::apple::anisette::MachineIdentity {
             device_id: random_uuid_v4_upper(),
-            local_user_uuid: random_uuid_v4_upper(),
+            local_user_uuid: random_hex_16_upper(),
             client_info: crate::apple_anisette::DEFAULT_MAC_CLIENT_INFO.to_string(),
             serial: Some(generate_serial()),
             routing: None,
