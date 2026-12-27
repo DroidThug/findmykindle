@@ -113,8 +113,87 @@ do_toggle() {
     fi
 }
 
+do_menu() {
+    while true; do
+        b="$(batt_pct)"
+        if is_running; then
+            st="ON"
+        else
+            st="OFF"
+        fi
+        preset="60s / 900s"
+        if [ -f "$SETTINGS" ]; then
+            bs="$(grep '^BURST_S=' "$SETTINGS" 2>/dev/null | cut -d= -f2 || echo 60)"
+            ws="$(grep '^WAKE_INTERVAL_S=' "$SETTINGS" 2>/dev/null | cut -d= -f2 || echo 900)"
+            preset="${bs}s / ${ws}s"
+        fi
+        clear 2>/dev/null || true
+        echo "=================================="
+        echo "  findmykindle   [${st}]"
+        echo "  Battery: ${b}%   Preset: ${preset}"
+        echo "=================================="
+        echo "  1) Enable / Disable (Toggle)"
+        echo "  2) Receive Key (Pairing Server)"
+        echo "  3) Burst Preset"
+        echo "  4) Install / Repair"
+        echo "  5) Status"
+        echo "  0) Exit"
+        echo "=================================="
+        printf "Choose [0-5]: "
+        read -r choice || break
+        case "$choice" in
+            1)
+                echo ""
+                do_toggle || true
+                printf "\nPress Enter..."
+                read -r _ || true
+                ;;
+            2)
+                echo ""
+                /bin/sh "$PAIR" || true
+                printf "\nPress Enter..."
+                read -r _ || true
+                ;;
+            3)
+                echo ""
+                echo "  1) 30s / 5m  (Fast)"
+                echo "  2) 60s / 15m (Balanced)"
+                echo "  3) 60s / 30m (Battery Saver)"
+                printf "Preset [1-3]: "
+                read -r pchoice || true
+                case "$pchoice" in
+                    1) do_preset 30 300 || true ;;
+                    2) do_preset 60 900 || true ;;
+                    3) do_preset 60 1800 || true ;;
+                esac
+                printf "\nPress Enter..."
+                read -r _ || true
+                ;;
+            4)
+                echo ""
+                do_install || true
+                printf "\nPress Enter..."
+                read -r _ || true
+                ;;
+            5)
+                echo ""
+                do_status || true
+                printf "\nPress Enter..."
+                read -r _ || true
+                ;;
+            0|q|Q)
+                break
+                ;;
+        esac
+    done
+}
+
+KTERM="/mnt/us/extensions/kterm/bin/kterm"
 ACTION="${1:-auto}"
 case "$ACTION" in
+    menu)
+        do_menu
+        ;;
     install)
         do_install
         ;;
@@ -131,6 +210,9 @@ case "$ACTION" in
         do_toggle
         ;;
     auto)
+        if [ -x "$KTERM" ] && [ ! -t 1 ]; then
+            exec "$KTERM" -e "/bin/sh $0 menu" -k 1 -o U -s 7
+        fi
         if [ ! -x "$CTRL" ] || [ ! -f "$BIN" ]; then
             do_install
         fi
@@ -140,7 +222,7 @@ case "$ACTION" in
         do_toggle
         ;;
     *)
-        echo "Usage: $0 [auto|install|pair|preset <burst_s> <wake_s>|status|toggle]"
+        echo "Usage: $0 [auto|menu|install|pair|preset <burst_s> <wake_s>|status|toggle]"
         exit 1
         ;;
 esac
