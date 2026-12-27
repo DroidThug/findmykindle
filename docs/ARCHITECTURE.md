@@ -30,7 +30,7 @@ Upstart starts _burst-loop
         |
         No
         v
-1. If awake & HOME_SSID is set: check SSID (disconnected -> fail-safe to away)
+1. If HOME_SSID is set: check SSID (after mem suspend Wi-Fi is disconnected -> fail-safe to away)
 2. Stop acsbtfd & btmanagerd (via initctl)
 3. Save & raise preventScreenSaver (if sleeping)
 4. Run haystack_beacon (derive 15m P-224 key + 2-bit battery tier)

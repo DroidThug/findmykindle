@@ -133,7 +133,7 @@ run_burst_loop() {
     while true; do
         trim_log
         PWR_STATE="$(lipc-get-prop com.lab126.powerd state 2>/dev/null || true)"
-        [ "$PWR_STATE" = "active" ] && update_home_state
+        update_home_state
         CUR_WAKE="$(effective_wake_interval)"
         CONN="$(lipc-get-prop com.lab126.btfd BTconnectedDevName 2>/dev/null || true)"
         if [ "$PAUSE_WHILE_AWAKE" = "1" ] && [ "$PWR_STATE" = "active" ]; then

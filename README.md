@@ -146,7 +146,7 @@ Pick a burst preset from the Kindle menu (`kterm` or KUAL):
 - **Battery Saver:** `60s` every `30m`
 
 Two optional toggles live in the same menu:
-- **Use current Wi-Fi as Home** (experimental) — slows bursts to `HOME_WAKE_INTERVAL_S` while connected to your home network and uses `AWAY_WAKE_INTERVAL_S` otherwise. Fail-safes to the away interval whenever Wi-Fi is disconnected.
+- **Use current Wi-Fi as Home** (experimental) — slows bursts to `HOME_WAKE_INTERVAL_S` while connected to your home network and uses `AWAY_WAKE_INTERVAL_S` otherwise. On real `mem` suspend → RTC wakes, Wi-Fi is disconnected (`ssid=''`), so it fail-safes to the away interval (never stuck on `30m` when traveling, though it also uses the away interval during deep sleep at home).
 - **Pause while awake** — skips broadcasts while the Kindle screen is active (`OFF` by default). Bursts are also always skipped if you are actively using a Bluetooth device.
 
 <details>
