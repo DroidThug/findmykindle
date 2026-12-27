@@ -141,9 +141,11 @@ do_menu() {
         echo "  3) Burst Preset"
         echo "  4) Install / Repair"
         echo "  5) Status"
+        echo "  6) Use current Wi-Fi as Home"
+        echo "  7) Toggle: Pause while awake"
         echo "  0) Exit"
         echo "=================================="
-        printf "Choose [0-5]: "
+        printf "Choose [0-7]: "
         read -r choice || break
         case "$choice" in
             1)
@@ -185,6 +187,26 @@ do_menu() {
             5)
                 echo ""
                 do_status || true
+                printf "\nPress Enter..."
+                read -r _ || true
+                ;;
+            6)
+                echo ""
+                if [ -x "$CTRL" ]; then
+                    /bin/sh "$CTRL" set-home-ssid || true
+                else
+                    echo "Install first (option 4)."
+                fi
+                printf "\nPress Enter..."
+                read -r _ || true
+                ;;
+            7)
+                echo ""
+                if [ -x "$CTRL" ]; then
+                    /bin/sh "$CTRL" toggle-awake-pause || true
+                else
+                    echo "Install first (option 4)."
+                fi
                 printf "\nPress Enter..."
                 read -r _ || true
                 ;;

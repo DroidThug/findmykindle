@@ -25,27 +25,19 @@
 
 ## What it does
 
-- Pair over Wi-Fi with a 6-digit PIN printed on the Kindle. The desktop app scans your local network, uploads the key, and starts broadcasting right away—no SSH required.
-- Runs as a library scriptlet on 5.19.3+ jailbreaks with a 256×384 e-ink cover and an interactive `kterm` menu. KUAL and KUAL Next work too if you already use them.
+- Pair over Wi-Fi with a 6-digit PIN printed on the Kindle. The desktop app scans your local network, uploads the key, and starts broadcasting right away.
+- Runs as a library scriptlet on 5.19.3+ jailbreaks with a `kterm` menu. KUAL and KUAL Next work too if you already use them.
 - Supports both Custom Key trackers (OpenTagViewer, go-haystack, or viewing directly inside the app) and registering an item straight into Apple's native Find My app.
-- Rotates P-224 keys on the Kindle itself via a standalone C implementation (`src/derive_p224.c`) verified bit-for-bit against `FindMy.py`.
-- Measured ~45 hours continuous on a Paperwhite 5 (`40% → 29%`, ~0.24%/hr including normal idle; isolated BLE transmit draw is ~1.3%/day). Full numbers are in [docs/BATTERY_IMPACT.md](docs/BATTERY_IMPACT.md).
+- Rotates P-224 keys on the Kindle itself via a standalone C implementation (`src/derive_p224.c`).
+- Measured ~45 hours continuous on a Paperwhite 5 (~0.24%/hr including normal idle; isolated BLE transmit draw is ~1.3%/day). See [docs/BATTERY_IMPACT.md](docs/BATTERY_IMPACT.md).
 - Includes a Tauri v2 desktop app to check 7-day report history, battery levels, and per-report Apple Maps / Google Maps links.
 
 ## Screenshots
 
-<table>
-  <tr>
-    <td width="66%" align="center">
-      <img src="assets/screenshots/status.jpg" alt="Device status and report history" width="100%" /><br />
-      <sub>Desktop app: 7-day reports, battery tier, and per-row map links</sub>
-    </td>
-    <td width="34%" align="center">
-      <img src="assets/booklet_cover.jpg" alt="Kindle library booklet cover" width="190" /><br />
-      <sub>Kindle library scriptlet cover (256×384)</sub>
-    </td>
-  </tr>
-</table>
+<p align="center">
+  <img src="assets/screenshots/status.jpg" alt="Device status and report history" width="76%" /><br />
+  <sub>Desktop app: 7-day report history, battery tier, and per-row map links.</sub>
+</p>
 
 <details>
 <summary>More screenshots (setup flow)</summary>
@@ -141,7 +133,7 @@ From **Add Device**, pick whichever mode fits:
 | `TEST_INTERVAL_MS` | `100` | Advertising interval in Test mode |
 | `TEST_SECONDS` | `1800` | Duration for Test mode |
 | `SEED_FILE` | `/var/local/findmy_seed.txt` | On-device P-224 seed path (falls back to `/mnt/us/findmy_seed.txt`) |
-| `HOME_SSID` | `""` | Optional: check SSID while awake only (no extra Wi-Fi wakes) |
+| `HOME_SSID` | `""` | Experimental: check SSID while awake (no extra Wi-Fi wakes); fail-safes to away interval when disconnected |
 | `HOME_WAKE_INTERVAL_S` | `1800` | Burst interval when last seen on `HOME_SSID` |
 | `AWAY_WAKE_INTERVAL_S` | `600` | Escalated burst interval when last seen off `HOME_SSID` |
 

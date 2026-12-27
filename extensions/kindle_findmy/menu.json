@@ -67,8 +67,22 @@
                     "params": "/mnt/us/extensions/kindle_findmy/bin/pair_server.sh"
                 },
                 {
-                    "name": "Status",
+                    "name": "Use current Wi-Fi as Home",
                     "priority": 7,
+                    "exitmenu": false,
+                    "action": "/bin/sh",
+                    "params": "/mnt/us/extensions/kindle_findmy/bin/control.sh set-home-ssid"
+                },
+                {
+                    "name": "Toggle: Pause while awake",
+                    "priority": 8,
+                    "exitmenu": false,
+                    "action": "/bin/sh",
+                    "params": "/mnt/us/extensions/kindle_findmy/bin/control.sh toggle-awake-pause"
+                },
+                {
+                    "name": "Status",
+                    "priority": 9,
                     "exitmenu": false,
                     "action": "/bin/sh",
                     "params": "/mnt/us/extensions/kindle_findmy/bin/control.sh status"

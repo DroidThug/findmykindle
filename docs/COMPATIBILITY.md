@@ -2,7 +2,7 @@
 
 `findmykindle` currently targets **jailbroken MediaTek-based Kindles** that expose raw HCI H4 over `/dev/stpbt` (`wmt_cdev_bt`) and manage Bluetooth via `btmanagerd` / `acsbtfd`.
 
-> **Honest status:** Only the **Kindle Paperwhite 11th Gen (PW5)** has been verified on real hardware so far. Every other row below is marked explicitly as **Untested** or **Needs backend work**.
+> **Note:** Only the **Kindle Paperwhite 11th Gen (PW5)** has been tested on hardware so far. Other rows are untested or need a separate UART backend.
 
 ## Verified on Hardware
 
@@ -12,7 +12,7 @@
 
 ## Likely Compatible (Untested — MediaTek + `/dev/stpbt`)
 
-These models are confirmed **MediaTek** (`/dev/stpbt`, `wmt_cdev_bt.ko`) by real-world reports in [`zampierilucas/kindle-hid-passthrough`](https://github.com/zampierilucas/kindle-hid-passthrough/blob/main/docs/compatibility.md). Compatibility with `findmykindle` is **expected but not yet confirmed** on physical hardware (submit a report using `scripts/probe_kindle.sh --hci-test`!):
+These models are confirmed **MediaTek** (`/dev/stpbt`, `wmt_cdev_bt.ko`) in [`zampierilucas/kindle-hid-passthrough`](https://github.com/zampierilucas/kindle-hid-passthrough/blob/main/docs/compatibility.md). Expected to work, not yet tested on hardware:
 
 | Model | Gen / Year | SoC / BT | Notes |
 | --- | --- | --- | --- |

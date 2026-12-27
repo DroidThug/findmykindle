@@ -24,10 +24,10 @@ Measured live on a jailbroken **Kindle Paperwhite 11th Gen (PW5)** running `find
 | `19.07 h` | `35%` | `5%` | **`0.26%/hr`** | `~6.3%/day` | `~15.9 days` | `idx 89` |
 | `~45.0 h` | `29%` | `11%` | **`0.24%/hr`** | **`~5.9%/day`** | **`~17.0 days`** | `idx 193` |
 
-- **Wake reliability:** **100%** — ran ~181 consecutive 15-minute bursts (`idx 12` → `idx 193`, stopped cleanly on signal when opening pairing) with zero crashes and `status: 0x00 (OK)` on every HCI command.
-- **Battery tier transitions:** automatically stepped `0x40` (Medium, 32%) → `0x80` (Low, 29%).
-- **Note:** Total drain includes the Kindle's normal idle / deep-sleep baseline (not isolated beacon-only draw), since `bd71827_bat/capacity` reports whole percents.
-- **Cosmetic log note:** `rtcwake: write error: Invalid argument` appears on wake, though the kernel RTC wakealarm (`alarm=<epoch>`) is set and fires on schedule.
+- **Wake reliability:** ~181 consecutive 15-minute bursts (`idx 12` → `idx 193`, stopped cleanly on signal when opening pairing) with zero crashes and `status: 0x00 (OK)` on every HCI command.
+- **Battery tier transitions:** stepped `0x40` (Medium, 32%) → `0x80` (Low, 29%).
+- **Note:** Total drain includes the Kindle's normal idle / deep-sleep baseline, since `bd71827_bat/capacity` reports whole percents.
+- **Log quirk:** `rtcwake: write error: Invalid argument` appears on wake, though the kernel RTC wakealarm (`alarm=<epoch>`) is set and fires on schedule.
 
 ## Reporting Quality (`60s / 15 min`)
 
@@ -70,6 +70,6 @@ Comparing the isolated TX cost (`0.053%/hr`) against the measured overnight tota
 ### Shrinking burst (`30s / 15m`) vs. stretching interval (`60s / 30m`)
 
 - **`30s / 15m`** only cuts the TX portion (`0.053%/hr` → `0.026%/hr`), saving **`~0.63%/day`** total — so it will **not** halve total drain to `0.125%/hr` — while giving nearby Apple devices half the time to catch a burst.
-- **`60s / 30m`** cuts **both** TX (`~0.63%/day`) and per-wake/BT-restart overhead in half while preserving the proven 60s broadcast window.
+- **`60s / 30m`** cuts **both** TX (`~0.63%/day`) and wake/BT-restart overhead in half while keeping the 60s broadcast window.
 
-For most users, the default **`60s / 15m`** preset hits the sweet spot: **~1.3%/day beacon TX** (~6.0%/day total including idle) with near-100% 15-minute reporting reliability.
+For most setups, the default **`60s / 15m`** preset gives ~1.3%/day beacon TX (~6.0%/day total including idle) with reliable 15-minute reporting.

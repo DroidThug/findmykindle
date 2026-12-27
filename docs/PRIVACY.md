@@ -39,10 +39,9 @@ In **Custom Key** mode, you can choose between:
 
 ## Practical mitigations
 
-- **`HOME_SSID` pacing (built in):** checks the current Wi-Fi SSID only while the Kindle is already awake and slows burst cadence at home (`HOME_WAKE_INTERVAL_S`) without adding extra Wi-Fi wakes.
-- **Easy pause/removal:** stop broadcasting anytime from the `findmykindle` menu before handing the device to someone else, and wipe `/var/local/findmy_seed.txt` before selling or transferring it.
-- **Visible device:** unlike a hidden coin tag, a Kindle is a large e-reader with a screen where the `findmykindle` scriptlet/menu is clearly visible in the library.
-- **Physical limit:** because there is no DULT GATT service, keep it on your own devices only.
+- **`HOME_SSID` pacing (built in):** checks the Wi-Fi SSID only while the Kindle is already awake and slows burst cadence at home (`HOME_WAKE_INTERVAL_S`).
+- **Pause and cleanup:** stop broadcasting from the `findmykindle` menu before handing the device to someone else, and delete `/var/local/findmy_seed.txt` before selling or transferring it.
+- **Own devices only:** without a DULT GATT service, this should only be used on your own Kindle.
 
 ## References
 

@@ -27,6 +27,7 @@ HOME_STATE_FILE="/tmp/kindle_findmy_home"
 HOME_SSID="${HOME_SSID:-}"
 HOME_WAKE_INTERVAL_S="${HOME_WAKE_INTERVAL_S:-1800}"
 AWAY_WAKE_INTERVAL_S="${AWAY_WAKE_INTERVAL_S:-600}"
+PAUSE_WHILE_AWAKE="${PAUSE_WHILE_AWAKE:-0}"
 
 effective_wake_interval() {
     if [ -n "$HOME_SSID" ]; then
@@ -47,9 +48,15 @@ update_home_state() {
         if [ -n "$SSID" ]; then
             if [ "$SSID" = "$HOME_SSID" ]; then
                 echo 1 > "$HOME_STATE_FILE"
+                echo "Home check: ssid='$SSID' -> home=1" >> "$LOG"
             else
                 echo 0 > "$HOME_STATE_FILE"
+                echo "Home check: ssid='$SSID' -> home=0" >> "$LOG"
             fi
+        else
+            # Fail-safe to away when Wi-Fi is disconnected so a traveling Kindle never stays stuck on the slower home interval.
+            echo 0 > "$HOME_STATE_FILE"
+            echo "Home check: ssid='' (disconnected -> fail-safe home=0)" >> "$LOG"
         fi
     fi
 }
@@ -129,7 +136,9 @@ run_burst_loop() {
         [ "$PWR_STATE" = "active" ] && update_home_state
         CUR_WAKE="$(effective_wake_interval)"
         CONN="$(lipc-get-prop com.lab126.btfd BTconnectedDevName 2>/dev/null || true)"
-        if [ "$PWR_STATE" = "active" ] && [ -n "$CONN" ]; then
+        if [ "$PAUSE_WHILE_AWAKE" = "1" ] && [ "$PWR_STATE" = "active" ]; then
+            echo "Skipping burst: PAUSE_WHILE_AWAKE=1 and powerd active" >> "$LOG"
+        elif [ "$PWR_STATE" = "active" ] && [ -n "$CONN" ]; then
             echo "Skipping burst: active with BT device connected ($CONN)" >> "$LOG"
         else
             DID_SET_PSS=0
@@ -247,6 +256,63 @@ case "${1:-status}" in
             start findmykindle >/dev/null 2>&1 || true
         fi
         msg "FindMy: preset ${NEW_BURST}s / ${NEW_WAKE}s"
+        ;;
+    set-home-ssid)
+        CUR_SSID=""
+        if command -v iwgetid >/dev/null 2>&1; then
+            CUR_SSID="$(iwgetid -r 2>/dev/null || true)"
+        fi
+        if [ -z "$CUR_SSID" ] && command -v wpa_cli >/dev/null 2>&1; then
+            CUR_SSID="$(wpa_cli -i wlan0 status 2>/dev/null | sed -n 's/^ssid=//p' | head -n 1 || true)"
+        fi
+        if [ -z "$CUR_SSID" ]; then
+            msg "FindMy: not connected to Wi-Fi"
+            exit 1
+        fi
+        CONF="$EXT_DIR/settings.conf"
+        ESC_SSID="$(printf '%s' "$CUR_SSID" | sed 's/[\\/&|"]/\\&/g')"
+        if [ -f "$CONF" ]; then
+            if grep -q '^HOME_SSID=' "$CONF"; then
+                sed -i "s|^HOME_SSID=.*|HOME_SSID=\"${ESC_SSID}\"|" "$CONF"
+            else
+                printf 'HOME_SSID="%s"\n' "$CUR_SSID" >> "$CONF"
+            fi
+        fi
+        echo 1 > "$HOME_STATE_FILE"
+        if [ -f "$FLAG_FILE" ] && [ -f "$UPSTART_CONF" ]; then
+            stop findmykindle >/dev/null 2>&1 || true
+            sleep 1
+            start findmykindle >/dev/null 2>&1 || true
+        fi
+        msg "FindMy: HOME_SSID set to $CUR_SSID"
+        ;;
+    toggle-awake-pause)
+        CONF="$EXT_DIR/settings.conf"
+        CUR="0"
+        if [ -f "$CONF" ]; then
+            CUR="$(sed -n 's/^PAUSE_WHILE_AWAKE=//p' "$CONF" | head -n 1 | tr -d ' \r\t')"
+            [ -z "$CUR" ] && CUR="0"
+        fi
+        if [ "$CUR" = "1" ]; then
+            NEXT="0"
+            LABEL="OFF (broadcasts while awake)"
+        else
+            NEXT="1"
+            LABEL="ON (pauses while awake)"
+        fi
+        if [ -f "$CONF" ]; then
+            if grep -q '^PAUSE_WHILE_AWAKE=' "$CONF"; then
+                sed -i "s/^PAUSE_WHILE_AWAKE=.*/PAUSE_WHILE_AWAKE=$NEXT/" "$CONF"
+            else
+                printf 'PAUSE_WHILE_AWAKE=%s\n' "$NEXT" >> "$CONF"
+            fi
+        fi
+        if [ -f "$FLAG_FILE" ] && [ -f "$UPSTART_CONF" ]; then
+            stop findmykindle >/dev/null 2>&1 || true
+            sleep 1
+            start findmykindle >/dev/null 2>&1 || true
+        fi
+        msg "FindMy: pause while awake $LABEL"
         ;;
     status)
         if pidof haystack_beacon >/dev/null 2>&1; then

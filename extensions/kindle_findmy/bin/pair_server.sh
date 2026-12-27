@@ -12,8 +12,14 @@ KEY_DST="${PAIR_KEY_DST:-/mnt/us/haystack.key}"
 DONE_FILE="/tmp/findmy_pair_done.$$"
 HANDLER="/tmp/findmy_pair_handler.$$"
 IPTABLES_ADDED=0
+NC_PID=""
 
 cleanup() {
+    if [ -n "$NC_PID" ]; then
+        kill "$NC_PID" >/dev/null 2>&1 || true
+        wait "$NC_PID" >/dev/null 2>&1 || true
+        NC_PID=""
+    fi
     if [ "$IPTABLES_ADDED" = "1" ] && command -v iptables >/dev/null 2>&1; then
         iptables -D INPUT -p tcp --dport "$PORT" -j ACCEPT >/dev/null 2>&1 || true
     fi
@@ -166,7 +172,26 @@ while [ ! -f "$DONE_FILE" ]; do
         fi
         exit 1
     fi
-    nc -l -p "$PORT" -e "$HANDLER" >/dev/null 2>&1 || sleep 1
+    # Run BusyBox nc in background so timeout and Ctrl+C work reliably instead of blocking forever.
+    nc -l -p "$PORT" -e "$HANDLER" >/dev/null 2>&1 &
+    NC_PID=$!
+    while kill -0 "$NC_PID" >/dev/null 2>&1; do
+        [ -f "$DONE_FILE" ] && break
+        NOW_TS="$(date +%s)"
+        if [ $((NOW_TS - START_TS)) -ge "$TIMEOUT_S" ]; then
+            kill "$NC_PID" >/dev/null 2>&1 || true
+            wait "$NC_PID" >/dev/null 2>&1 || true
+            NC_PID=""
+            log "Pairing server timed out."
+            if command -v eips >/dev/null 2>&1; then
+                eips 2 34 "  Pairing server timed out.           " >/dev/null 2>&1 || true
+            fi
+            exit 1
+        fi
+        sleep 1
+    done
+    wait "$NC_PID" >/dev/null 2>&1 || true
+    NC_PID=""
 done
 
 log "Pairing complete! Saved."

@@ -1,6 +1,6 @@
 # Architecture
 
-`findmykindle` has two parts: a cross-platform Rust host (`host-rs/`, with a Tauri v2 desktop app and CLI) and a lightweight static C beacon running on the Kindle (`src/`).
+`findmykindle` has two parts: a cross-platform Rust host (`host-rs/`, with a Tauri v2 desktop app and CLI) and a static C beacon running on the Kindle (`src/`).
 
 ## System Overview
 
