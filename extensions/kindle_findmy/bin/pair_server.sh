@@ -109,9 +109,17 @@ fi
 if [ -n "${PAIR_PIN:-}" ]; then
     PIN="$PAIR_PIN"
 else
-    RAW="$(od -An -N4 -tu4 /dev/urandom 2>/dev/null | tr -d ' ' || date +%s)"
+    RAW="$(od -An -N4 -tu4 /dev/urandom 2>/dev/null | tr -cd '0-9' | sed 's/^0*//' || true)"
+    [ -z "$RAW" ] && RAW="$(date +%s | tr -cd '0-9' | sed 's/^0*//')"
+    [ -z "$RAW" ] && RAW="123456"
     PIN="$(printf '%06d' "$((RAW % 1000000))")"
 fi
+
+LOG_FILE="/tmp/findmy_pair.log"
+log() {
+    printf '%s %s\n' "$(date '+%H:%M:%S' 2>/dev/null || echo '--')" "$1" >> "$LOG_FILE" 2>/dev/null || true
+    echo "$1"
+}
 
 IP="$(ip route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="src") print $(i+1)}' | head -n 1 || true)"
 [ -z "$IP" ] && IP="<kindle-ip>"
@@ -128,26 +136,32 @@ if command -v iptables >/dev/null 2>&1; then
     iptables -I INPUT -p tcp --dport "$PORT" -j ACCEPT >/dev/null 2>&1 && IPTABLES_ADDED=1 || true
 fi
 
-echo "Pairing server listening: http://${IP}:${PORT}"
-echo "One-time PIN: ${PIN} (expires in ${TIMEOUT_S}s)"
+log "Pairing server listening: http://${IP}:${PORT}"
+log "One-time PIN: ${PIN} (expires in ${TIMEOUT_S}s)"
 
 if command -v eips >/dev/null 2>&1; then
-    eips 2 30 "findmykindle pairing server" >/dev/null 2>&1 || true
-    eips 2 32 "IP:  ${IP}:${PORT}" >/dev/null 2>&1 || true
-    eips 2 33 "PIN: ${PIN} (one-shot, 5m)" >/dev/null 2>&1 || true
+    sleep 1
+    eips 2 29 "======================================" >/dev/null 2>&1 || true
+    eips 2 30 "  findmykindle pairing server         " >/dev/null 2>&1 || true
+    eips 2 31 "  IP:  ${IP}:${PORT}                  " >/dev/null 2>&1 || true
+    eips 2 32 "  PIN: ${PIN} (one-shot, 5m)          " >/dev/null 2>&1 || true
+    eips 2 33 "======================================" >/dev/null 2>&1 || true
 fi
 
 START_TS="$(date +%s)"
 while [ ! -f "$DONE_FILE" ]; do
     NOW_TS="$(date +%s)"
     if [ $((NOW_TS - START_TS)) -ge "$TIMEOUT_S" ]; then
-        echo "Pairing server timed out."
+        log "Pairing server timed out."
+        if command -v eips >/dev/null 2>&1; then
+            eips 2 34 "  Pairing server timed out.           " >/dev/null 2>&1 || true
+        fi
         exit 1
     fi
     nc -l -p "$PORT" -e "$HANDLER" >/dev/null 2>&1 || sleep 1
 done
 
-echo "Pairing complete! Saved."
+log "Pairing complete! Saved."
 if command -v eips >/dev/null 2>&1; then
-    eips 2 35 "Pairing complete! Saved." >/dev/null 2>&1 || true
+    eips 2 34 "  Pairing complete! Saved.            " >/dev/null 2>&1 || true
 fi

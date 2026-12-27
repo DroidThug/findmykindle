@@ -62,7 +62,7 @@
                 {
                     "name": "Receive Key (Pairing Server)",
                     "priority": 6,
-                    "exitmenu": false,
+                    "exitmenu": true,
                     "action": "/bin/sh",
                     "params": "/mnt/us/extensions/kindle_findmy/bin/pair_server.sh"
                 },
