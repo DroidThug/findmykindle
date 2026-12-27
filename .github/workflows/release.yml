@@ -53,11 +53,17 @@ jobs:
           - os: ubuntu-latest
             artifact: findmykindle-cli-linux-x86_64.tar.gz
             targets: ""
+          - os: ubuntu-24.04-arm
+            artifact: findmykindle-cli-linux-arm64.tar.gz
+            targets: ""
           - os: macos-latest
             artifact: findmykindle-cli-macos-universal.tar.gz
             targets: "aarch64-apple-darwin,x86_64-apple-darwin"
           - os: windows-latest
             artifact: findmykindle-cli-windows-x86_64.zip
+            targets: ""
+          - os: windows-11-arm
+            artifact: findmykindle-cli-windows-arm64.zip
             targets: ""
     runs-on: ${{ matrix.os }}
     steps:
@@ -78,10 +84,10 @@ jobs:
           targets: ${{ matrix.targets }}
 
       - name: Build CLI (Linux)
-        if: matrix.os == 'ubuntu-latest'
+        if: startsWith(matrix.os, 'ubuntu-')
         run: |
           cargo build --release --manifest-path findmykindle/host-rs/Cargo.toml -p findmykindle-cli
-          tar -czf findmykindle-cli-linux-x86_64.tar.gz -C findmykindle/host-rs/target/release findmykindle-cli
+          tar -czf ${{ matrix.artifact }} -C findmykindle/host-rs/target/release findmykindle-cli
 
       - name: Build CLI (macOS universal)
         if: matrix.os == 'macos-latest'
@@ -94,11 +100,11 @@ jobs:
           tar -czf findmykindle-cli-macos-universal.tar.gz findmykindle-cli
 
       - name: Build CLI (Windows)
-        if: matrix.os == 'windows-latest'
+        if: startsWith(matrix.os, 'windows-')
         shell: pwsh
         run: |
           cargo build --release --manifest-path findmykindle/host-rs/Cargo.toml -p findmykindle-cli
-          Compress-Archive -Path findmykindle/host-rs/target/release/findmykindle-cli.exe -DestinationPath findmykindle-cli-windows-x86_64.zip
+          Compress-Archive -Path findmykindle/host-rs/target/release/findmykindle-cli.exe -DestinationPath ${{ matrix.artifact }}
 
       - name: Upload CLI artifact
         uses: actions/upload-artifact@v4
@@ -112,16 +118,30 @@ jobs:
       matrix:
         include:
           - os: macos-latest
-            args: --target universal-apple-darwin --features apple-core
-            targets: aarch64-apple-darwin,x86_64-apple-darwin
-            bundle_glob: findmykindle/host-rs/findmykindle-app/src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+            args: --features apple-core
+            env_parallel: ""
+            bundle_glob: findmykindle/host-rs/findmykindle-app/src-tauri/target/release/bundle/dmg/*.dmg
+          - os: macos-15-intel
+            args: --features apple-core
+            env_parallel: ""
+            bundle_glob: findmykindle/host-rs/findmykindle-app/src-tauri/target/release/bundle/dmg/*.dmg
           - os: windows-latest
             args: --features apple-core
-            targets: ""
+            env_parallel: ""
+            bundle_glob: findmykindle/host-rs/findmykindle-app/src-tauri/target/release/bundle/nsis/*.exe
+          - os: windows-11-arm
+            args: --features apple-core
+            env_parallel: "1"
             bundle_glob: findmykindle/host-rs/findmykindle-app/src-tauri/target/release/bundle/nsis/*.exe
           - os: ubuntu-latest
             args: --features apple-core
-            targets: ""
+            env_parallel: ""
+            bundle_glob: |
+              findmykindle/host-rs/findmykindle-app/src-tauri/target/release/bundle/appimage/*.AppImage
+              findmykindle/host-rs/findmykindle-app/src-tauri/target/release/bundle/deb/*.deb
+          - os: ubuntu-24.04-arm
+            args: --features apple-core
+            env_parallel: ""
             bundle_glob: |
               findmykindle/host-rs/findmykindle-app/src-tauri/target/release/bundle/appimage/*.AppImage
               findmykindle/host-rs/findmykindle-app/src-tauri/target/release/bundle/deb/*.deb
@@ -146,11 +166,9 @@ jobs:
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.targets }}
 
       - name: Install Linux Tauri & build deps
-        if: matrix.os == 'ubuntu-latest'
+        if: startsWith(matrix.os, 'ubuntu-')
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf cmake pkg-config libssl-dev
@@ -159,6 +177,8 @@ jobs:
         uses: taiki-e/install-action@cargo-binstall
 
       - name: Build Tauri app bundle (with apple-core)
+        env:
+          CMAKE_BUILD_PARALLEL_LEVEL: ${{ matrix.env_parallel }}
         run: |
           cargo binstall -y tauri-cli --version "^2"
           cargo tauri build ${{ matrix.args }}
