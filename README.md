@@ -169,10 +169,10 @@ Keys stay local (`0600`), Apple Account passwords are never saved to disk, and t
 ## Credits
 
 - Registration host workflow adapted from [`VibeCoderLab/esp32-findmy-integration`](https://github.com/VibeCoderLab/esp32-findmy-integration) (MIT)
-- `CoreADI` emulation from [`sacca97/os-findmy-e`](https://github.com/sacca97/os-findmy-e) (MIT), with `<Mac OS X;...>` patch and Dec 2026 GSA client headers fix from [`FrizzleM/SideInstaller#260`](https://github.com/FrizzleM/SideInstaller/issues/260)
+- `CoreADI` emulation from [`sacca97/os-findmy-e`](https://github.com/sacca97/os-findmy-e) (GPL-2.0-only; links Unicorn), with `<Mac OS X;...>` patch and Dec 2026 GSA client headers fix from [`FrizzleM/SideInstaller#260`](https://github.com/FrizzleM/SideInstaller/issues/260)
 - Kindle chip/transport research cross-checked against [`zampierilucas/kindle-hid-passthrough`](https://github.com/zampierilucas/kindle-hid-passthrough)
 - Key & report library from [`parawanderer/FindMy.py`](https://github.com/parawanderer/FindMy.py)
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE) *(Optional `--features apple-core` builds link `os-findmy-e` / Unicorn, which upstream distributes under GPL-2.0-only. Apple's `CoreADI` and `adid` binaries are not covered by this license and must not be redistributed.)*
