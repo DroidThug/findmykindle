@@ -4,17 +4,40 @@
 
 <h1 align="center">findmykindle</h1>
 
-Turn a jailbroken MediaTek Kindle (`MT8110 Bellatrix`, kernel `4.9.77-lab126`, `/dev/stpbt`) into an Apple Find My / Custom Key BLE beacon with zero BlueZ dependencies, on-device `secp224r1` key rotation, live battery reporting, zero-SSH PIN pairing, and a cross-platform Tauri v2 desktop app.
+<p align="center">
+  Turn a jailbroken Kindle into a Bluetooth Find My tracker with on-device key rotation, live battery reporting, and a cross-platform desktop app.
+</p>
+
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT" /></a>
+  <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey.svg" alt="Platform: macOS | Windows | Linux" />
+  <img src="https://img.shields.io/badge/verified-PW5%20(5.18.2)-brightgreen.svg" alt="Verified: PW5 (5.18.2)" />
+  <img src="https://img.shields.io/badge/stack-Rust%20%2B%20Tauri%20%2B%20C-orange.svg" alt="Stack: Rust + Tauri + C" />
+</p>
+
+---
 
 ## Highlights
 
+### For Users
+- **Zero-SSH pairing** — the Kindle displays an IP + 6-digit PIN; the desktop app scans your Wi-Fi, uploads the key, and starts broadcasting automatically.
+- **Desktop app (`findmykindle-app`)** — manage devices (**Home**), check 7-day battery tier + report history with **Apple Maps / Google Maps** buttons, set up **Custom Key** or **Apple Find My** (**Add Device**), and manage your **Apple Account** + backups (**Settings**).
+- **Scriptlet-first (no KUAL required)** — works as a library booklet on modern jailbreaks (`5.19.3+`) with a crisp `256×384` e-ink cover and interactive `kterm` menu. KUAL / KUAL Next is supported as an optional extra.
+- **Multi-week battery life** — verified **~45h continuous run** on PW5 (`40% → 29%`, `~0.24%/hr`, zero crashes; isolated BLE TX draw is **`~1.3%/day`**). See [docs/BATTERY_IMPACT.md](docs/BATTERY_IMPACT.md).
+
+### Under the Hood
 - **Raw HCI H4 over `/dev/stpbt`** — works on Kindle kernels compiled with `# CONFIG_BT is not set` (no BlueZ or `hcitool`).
 - **On-device P-224 key rotation** (`src/derive_p224.c`) — zero-dependency SHA-256, ANSI X9.63 KDF, and `secp224r1` scalar multiplication verified bit-for-bit against `FindMy.py`.
-- **Cross-platform Desktop App (`host-rs/findmykindle-app`)** — manage paired Kindles (**Home**), check 7-day battery tier + report history with **Apple Maps / Google Maps** buttons, set up **Custom Key** or **Apple Find My** (**Add Device**), and manage **Apple Account** + backup/import (**Settings**).
-- **Zero-SSH one-shot PIN pairing** — Kindle displays IP + 6-digit PIN; desktop app scans your subnet and uploads keys over HTTP with `0600` permissions, then auto-starts burst mode.
-- **Scriptlet-first (KUAL optional)** — unified `scriptlets/findmykindle.sh` with a `300×450` portrait cover and interactive `kterm` menu (works on `5.19.3+` where classic Java KUAL isn't available).
-- **Proven battery life** — **~45h continuous run** on PW5 (`40% → 29%`, `~0.24%/hr`, `~181` bursts, zero crashes; isolated BLE TX draw is **`~1.3%/day`**). See [docs/BATTERY_IMPACT.md](docs/BATTERY_IMPACT.md).
-- **Seed off USB storage** — stored at `/var/local/findmy_seed.txt` (`chmod 600`).
+- **Hardened key handling** — Kindle seed lives at `/var/local/findmy_seed.txt` (`chmod 600`, off USB storage); pairing server opens a temporary `iptables` rule for one upload only; CloudKit registration is strictly CREATE-only.
+- **Upstart supervision & BT safety** — survives KUAL/KOReader exits and reboots, skips bursts when a BT device is actively connected, and restores `btmanagerd` / `acsbtfd` after each burst.
+
+## Preview
+
+<p align="center">
+  <img src="assets/booklet_cover.jpg" alt="findmykindle Kindle booklet cover" width="160" />
+</p>
+
+*(Desktop app screenshots coming in the first tagged release.)*
 
 ## Architecture
 
@@ -28,22 +51,29 @@ flowchart LR
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full system diagram, burst/sleep cycle, and security boundaries.
 
+## Prerequisites
+
+- **Kindle:** jailbroken MediaTek Kindle with `/dev/stpbt` (verified on Paperwhite 11th Gen / PW5 `5.18.2`; see [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md)).
+- **On Kindle:** `kterm` (recommended so the pairing IP & PIN stay visible inside the interactive menu).
+- **Host (building from source):** `zig` (to cross-compile `haystack_beacon`) and Rust / Cargo (for the desktop app and CLI).
+
 ## Quickstart
 
-### 1. Copy the Kindle Package
+### 1. Build & Copy the Kindle Package
 
-Copy from a release `findmykindle-kindle.zip` (or build with `zig` via `make`) onto your Kindle USB storage:
-- `extensions/kindle_findmy/` (contains `bin/haystack_beacon`, `bin/control.sh`, `bin/pair_server.sh`, `menu.json`, `settings.conf`)
-- `documents/findmykindle.sh` (library scriptlet with `kterm` menu)
+Prebuilt `findmykindle-kindle.zip` bundles will be attached starting with the first tagged release. For now, build from source:
+
+```sh
+make
+```
+
+Copy these onto your Kindle's USB storage:
+- `extensions/kindle_findmy/` (with the built `haystack_beacon` placed in `extensions/kindle_findmy/bin/`)
+- `scriptlets/findmykindle.sh` → `documents/findmykindle.sh`
 - Optional: `upstart/findmykindle.conf` → `/etc/upstart/` for reboot supervision
 
-### 2. Run the Desktop App (`host-rs/findmykindle-app`)
+### 2. Run the Desktop App
 
-Choose a mode in **Add Device**:
-- **Custom Key (Recommended)** — generate a key locally (`No sign-in to register`); view in **OpenTagViewer**, **go-haystack**, or inside this app once signed into an Apple Account.
-- **Apple Find My** — sign in once under **Settings** (uses a local `FINDKINDLExx` virtual Mac, removable anytime in Apple Account → Devices), create a new item directly in your Find My **Items** tab, and pair over Wi-Fi.
-
-To build/run from source with native Apple Find My support:
 ```sh
 cd host-rs/findmykindle-app/src-tauri
 cargo run --features apple-core
@@ -51,13 +81,22 @@ cargo run --features apple-core
 
 *(Omit `--features apple-core` for a standalone Custom Key-only build.)*
 
+Choose a mode in **Add Device**:
+- **Custom Key (Recommended)** — generate a key locally (`No sign-in to register`); view in **OpenTagViewer**, **go-haystack**, or inside this app once signed into an Apple Account.
+- **Apple Find My** — sign in once under **Settings** (uses a local `FINDKINDLExx` virtual Mac, removable anytime in Apple Account → Devices), create a new item directly in your Find My **Items** tab, and pair over Wi-Fi.
+
 ### 3. Pair Over Wi-Fi (No SSH Needed)
 
 1. On your Kindle, open **findmykindle** from your library (or **KUAL → findmykindle**) → **Receive Key (Pairing Server)**.
 2. In the desktop app **Step 3**, click **Scan Network**, enter the 6-digit PIN shown on screen, and click **Send Key to Kindle**.
 3. The Kindle saves the key (`0600`), auto-starts burst mode (`60s` every `15m`), and closes the pairing screen.
 
-## Configuration (`extensions/kindle_findmy/settings.conf`)
+## Configuration
+
+<details>
+<summary>Configuration reference (<code>extensions/kindle_findmy/settings.conf</code>)</summary>
+
+<br />
 
 | Key | Default | Purpose |
 | --- | --- | --- |
@@ -70,7 +109,9 @@ cargo run --features apple-core
 | `SEED_FILE` | `/var/local/findmy_seed.txt` | On-device P-224 seed path (falls back to `/mnt/us/findmy_seed.txt`) |
 | `HOME_SSID` | `""` | Optional: check SSID while awake only (zero extra Wi-Fi wakes) |
 | `HOME_WAKE_INTERVAL_S` | `1800` | Burst interval when last seen on `HOME_SSID` |
-| `AWAY_WAKE_INTERVAL_S` | `600` | Burst interval when last seen off `HOME_SSID` |
+| `AWAY_WAKE_INTERVAL_S` | `600` | Escalated burst interval when last seen off `HOME_SSID` |
+
+</details>
 
 ## Device Compatibility
 
@@ -96,7 +137,7 @@ findmykindle/
 │   ├── haystack_beacon.c           # Raw HCI H4 beacon + battery reporting
 │   └── derive_p224.{c,h}           # Zero-dependency SHA-256, X9.63 KDF, secp224r1
 ├── extensions/kindle_findmy/       # Core Kindle scripts + KUAL/KUAL Next menu
-├── scriptlets/findmykindle.sh      # Library scriptlet (300x450 cover + kterm menu)
+├── scriptlets/findmykindle.sh      # Library scriptlet (256x384 cover + kterm menu)
 ├── upstart/findmykindle.conf       # Native Kindle Upstart supervision
 ├── host-rs/
 │   ├── findmykindle-core/          # Shared Rust core (keys, seed, pairing, CloudKit)
@@ -124,4 +165,4 @@ findmykindle/
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE) *(Note: optional `--features apple-core` builds link `os-findmy-e`, which is GPL-2.0-only.)*
