@@ -2,6 +2,7 @@
 
 #[cfg(feature = "apple-core")]
 mod apple_cmd;
+mod devices;
 
 use findmykindle_core::pair::{friendly_pair_error, pair_upload_file, scan_pairing_subnet, PairKind};
 use findmykindle_core::{keygen, seed};
@@ -107,6 +108,65 @@ fn close_app(window: tauri::Window) {
     let _ = window.close();
 }
 
+#[cfg(not(feature = "apple-core"))]
+#[derive(serde::Serialize)]
+struct AppleSessionInfoDto {
+    state: String,
+    email: Option<String>,
+    machine_serial: Option<String>,
+    saved_state_present: bool,
+}
+
+#[cfg(not(feature = "apple-core"))]
+#[tauri::command]
+fn apple_session_info() -> AppleSessionInfoDto {
+    let saved_state_present = devices::default_data_dir().join("session.json").is_file();
+    AppleSessionInfoDto {
+        state: "logged_out".into(),
+        email: None,
+        machine_serial: None,
+        saved_state_present,
+    }
+}
+
+#[cfg(not(feature = "apple-core"))]
+#[tauri::command]
+fn apple_restore_session() -> AppleSessionInfoDto {
+    apple_session_info()
+}
+
+#[cfg(not(feature = "apple-core"))]
+#[tauri::command]
+fn fetch_device_status(
+    device_id: String,
+    start_unix: i64,
+    end_unix: i64,
+) -> Result<devices::DeviceStatusDto, String> {
+    if start_unix >= end_unix {
+        return Err("start_unix must be less than end_unix.".into());
+    }
+    let list = devices::load_devices_from_disk()?;
+    let device = list
+        .into_iter()
+        .find(|d| d.id == device_id)
+        .ok_or_else(|| format!("Device '{device_id}' not found."))?;
+    if device.mode != "bs" {
+        Ok(devices::DeviceStatusDto {
+            device_id: device.id,
+            source: "openhaystack".into(),
+            battery_pct: device.last_battery_pct,
+            report_count: 0,
+            last_seen_unix: device.last_report_at_unix,
+            note: Some(
+                "No built-in report source for OpenHaystack. Use OpenTagViewer or go-haystack."
+                    .into(),
+            ),
+        })
+    } else {
+        Err("Apple Find My sign-in isn't enabled in this build.".into())
+    }
+}
+
 fn main() {
     #[cfg(feature = "apple-core")]
     {
@@ -120,14 +180,21 @@ fn main() {
                 apple_cmd::apple_provision_machine,
                 apple_cmd::apple_login,
                 apple_cmd::apple_session_state,
+                apple_cmd::apple_session_info,
+                apple_cmd::apple_restore_session,
                 apple_cmd::apple_2fa_methods,
                 apple_cmd::apple_2fa_request,
                 apple_cmd::apple_2fa_submit,
                 apple_cmd::apple_beacon_register,
                 apple_cmd::apple_recovery_devices,
                 apple_cmd::apple_beacon_register_live,
+                apple_cmd::fetch_device_status,
                 apple_cmd::apple_save_state,
                 apple_cmd::apple_logout,
+                devices::default_data_dir_cmd,
+                devices::list_devices,
+                devices::save_device,
+                devices::remove_device,
                 generate_keys,
                 export_seed,
                 pair_kindle,
@@ -143,6 +210,13 @@ fn main() {
         tauri::Builder::default()
             .invoke_handler(tauri::generate_handler![
                 apple_backend_status,
+                apple_session_info,
+                apple_restore_session,
+                fetch_device_status,
+                devices::default_data_dir_cmd,
+                devices::list_devices,
+                devices::save_device,
+                devices::remove_device,
                 generate_keys,
                 export_seed,
                 pair_kindle,

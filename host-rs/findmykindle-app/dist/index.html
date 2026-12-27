@@ -39,6 +39,7 @@
       --ok-border: rgba(48, 209, 88, 0.36);
       --warn: #f5b942;
       --warn-soft: rgba(245, 185, 66, 0.12);
+      --warn-border: rgba(245, 185, 66, 0.32);
       --err: #ff6369;
       --err-soft: rgba(255, 99, 105, 0.11);
       --err-border: rgba(255, 99, 105, 0.38);
@@ -76,12 +77,27 @@
       min-height: 100vh;
     }
 
+    /* Smooth app reveal synchronized with splash fade-out */
+    .app-chrome,
+    .main {
+      opacity: 0;
+      transform: scale(0.992);
+      transition: opacity 360ms cubic-bezier(0.22, 1, 0.36, 1),
+                  transform 360ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    body.app-ready .app-chrome,
+    body.app-ready .main {
+      opacity: 1;
+      transform: scale(1);
+    }
+
     .mono,
     #host,
     #port,
     #pairPin,
     #apple-2fa-code,
-    .version-tag {
+    .version-tag,
+    .tabular {
       font-family: var(--font-mono);
       font-variant-numeric: tabular-nums;
     }
@@ -99,11 +115,11 @@
       box-shadow: 0 0 0 3px var(--accent-soft);
     }
 
-    /* ── App Chrome (Header + Segmented Stepper) ──────────────────────────── */
+    /* ── App Chrome (Header + Top Nav + Optional Wizard Stepper) ─────────── */
     .app-chrome {
       background: var(--bg-chrome);
       border-bottom: 1px solid var(--border);
-      padding: 14px var(--s-6) 12px;
+      padding: 12px var(--s-6);
       flex-shrink: 0;
     }
     .chrome-inner {
@@ -115,7 +131,6 @@
       justify-content: space-between;
       align-items: center;
       gap: var(--s-3);
-      margin-bottom: 12px;
     }
     .brand {
       display: flex;
@@ -124,8 +139,8 @@
       min-width: 0;
     }
     .brand-logo {
-      width: 28px;
-      height: 28px;
+      width: 26px;
+      height: 26px;
       border-radius: 7px;
       display: block;
       border: 1px solid var(--border-strong);
@@ -133,27 +148,82 @@
     }
     .brand-title {
       margin: 0;
-      font-size: 15px;
+      font-size: 14.5px;
       font-weight: 600;
       letter-spacing: -0.015em;
       color: var(--text-primary);
     }
     .version-tag {
-      font-size: 11px;
+      font-size: 10.5px;
       color: var(--text-tertiary);
       background: var(--bg-elevated);
       border: 1px solid var(--border);
       border-radius: var(--r-xs);
-      padding: 2px 7px;
+      padding: 1px 6px;
       white-space: nowrap;
     }
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
 
-    /* Segmented Progress Indicator */
+    /* Top-level navigation bar */
+    .top-nav {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 3px;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+    }
+    .nav-tab {
+      appearance: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 28px;
+      padding: 0 11px;
+      border: 1px solid transparent;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--text-secondary);
+      font-family: var(--font-sans);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+    }
+    .nav-tab:hover {
+      color: var(--text-primary);
+      background: rgba(255, 255, 255, 0.04);
+    }
+    .nav-tab.active {
+      background: var(--bg-elevated);
+      border-color: var(--border-strong);
+      color: var(--text-primary);
+      font-weight: 600;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    }
+    .status-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 999px;
+      background: var(--text-tertiary);
+      flex-shrink: 0;
+    }
+    .status-dot.ok { background: var(--ok); }
+    .status-dot.warn { background: var(--warn); }
+
+    /* Segmented Progress Indicator (Add Device only) */
     .stepper {
       display: grid;
       grid-template-columns: repeat(4, 1fr);
       gap: 4px;
       padding: 3px;
+      margin-top: 12px;
       background: var(--bg-input);
       border: 1px solid var(--border);
       border-radius: 9px;
@@ -164,7 +234,7 @@
       align-items: center;
       justify-content: center;
       gap: 6px;
-      height: 30px;
+      height: 28px;
       padding: 0 10px;
       border: 1px solid transparent;
       border-radius: 6px;
@@ -229,12 +299,28 @@
       from { opacity: 0; transform: translateX(8px); }
       to { opacity: 1; transform: translateX(0); }
     }
+    @keyframes viewFadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
     .view.step-enter {
       animation: stepSlideIn 150ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+    .app-view.view-enter {
+      animation: viewFadeIn 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
     }
 
     .view-head {
       margin-bottom: var(--s-4);
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: var(--s-3);
+      flex-wrap: wrap;
+    }
+    .view-head-text {
+      min-width: 0;
+      flex: 1;
     }
     .view-head h2 {
       margin: 0 0 4px;
@@ -281,7 +367,344 @@
       margin: 0 0 12px;
       font-size: 12px;
       color: var(--text-secondary);
+      line-height: 1.48;
+    }
+
+    /* Subtle Info / Callout Bar */
+    .info-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: var(--r-md);
+      border: 1px solid var(--border);
+      background: var(--bg-input);
+      font-size: 12px;
+      color: var(--text-secondary);
       line-height: 1.45;
+      flex-wrap: wrap;
+    }
+    .info-bar.warn {
+      border-color: var(--warn-border);
+      background: var(--warn-soft);
+      color: var(--text-primary);
+    }
+    .info-bar.ok {
+      border-color: var(--ok-border);
+      background: var(--ok-soft);
+      color: var(--text-primary);
+    }
+    .info-bar-main {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      flex: 1;
+    }
+    .info-bar b { color: var(--text-primary); font-weight: 500; }
+
+    /* Account Strip (Step 2 BS) */
+    .account-strip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 9px 12px;
+      margin-bottom: 12px;
+      border-radius: var(--r-md);
+      border: 1px solid var(--border);
+      background: var(--bg-surface);
+      font-size: 12px;
+    }
+    .account-strip-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      color: var(--text-secondary);
+    }
+    .account-strip-left b {
+      color: var(--text-primary);
+      font-weight: 500;
+    }
+    .link-btn {
+      appearance: none;
+      background: none;
+      border: none;
+      padding: 0;
+      color: #6ea8ff;
+      font-family: var(--font-sans);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .link-btn:hover { text-decoration: underline; }
+
+    /* ── Home: Device List & Empty State ──────────────────────────────────── */
+    .empty-state {
+      background: var(--bg-surface);
+      border: 1px dashed var(--border-strong);
+      border-radius: var(--r-lg);
+      padding: 36px 24px;
+      text-align: center;
+    }
+    .empty-icon {
+      width: 40px;
+      height: 40px;
+      margin: 0 auto 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-elevated);
+      color: var(--text-secondary);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .empty-state h3 {
+      margin: 0 0 6px;
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: -0.015em;
+    }
+    .empty-state p {
+      margin: 0 auto 18px;
+      max-width: 360px;
+      font-size: 12.5px;
+      color: var(--text-secondary);
+      line-height: 1.5;
+    }
+    .empty-actions {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .device-list {
+      display: grid;
+      gap: 8px;
+    }
+    .device-card {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 13px 14px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--r-lg);
+      cursor: pointer;
+      transition: background 120ms ease, border-color 120ms ease, transform 80ms ease;
+    }
+    .device-card:hover {
+      background: var(--bg-elevated);
+      border-color: var(--border-strong);
+    }
+    .device-card:active {
+      transform: scale(0.996);
+    }
+    .device-main {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+      flex: 1;
+    }
+    .device-emoji {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 19px;
+      flex-shrink: 0;
+    }
+    .device-info {
+      min-width: 0;
+      flex: 1;
+    }
+    .device-title-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 3px;
+    }
+    .device-name {
+      font-size: 14px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      color: var(--text-primary);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .device-meta {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      font-size: 11.5px;
+      color: var(--text-tertiary);
+    }
+    .device-meta .sep {
+      opacity: 0.45;
+    }
+    .device-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .device-stats {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 11px;
+      color: var(--text-secondary);
+    }
+    .stat-pill {
+      padding: 2px 7px;
+      border-radius: var(--r-xs);
+      border: 1px solid var(--border);
+      background: var(--bg-input);
+      white-space: nowrap;
+    }
+
+    /* ── Device Status Sub-view ───────────────────────────────────────────── */
+    .back-link-row {
+      margin-bottom: 12px;
+    }
+    .device-header-card {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+    .device-header-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+    .device-header-emoji {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-strong);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 22px;
+      flex-shrink: 0;
+    }
+    .device-header-title {
+      margin: 0 0 3px;
+      font-size: 18px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .device-header-sub {
+      font-size: 12px;
+      color: var(--text-secondary);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .range-toolbar {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+    .preset-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 2px;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: var(--r-sm);
+    }
+    .preset-btn {
+      appearance: none;
+      height: 26px;
+      padding: 0 10px;
+      border: 1px solid transparent;
+      border-radius: 5px;
+      background: transparent;
+      color: var(--text-secondary);
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+    }
+    .preset-btn:hover { color: var(--text-primary); }
+    .preset-btn.active {
+      background: var(--bg-elevated);
+      border-color: var(--border-strong);
+      color: var(--text-primary);
+    }
+    .range-inputs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .metric-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+    }
+    .metric-tile {
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: var(--r-md);
+      padding: 14px;
+    }
+    .metric-label {
+      font-size: 10.5px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-tertiary);
+      margin-bottom: 6px;
+    }
+    .metric-value {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 22px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      color: var(--text-primary);
+      line-height: 1.2;
+    }
+    .metric-value.sm {
+      font-size: 14px;
+      padding-top: 4px;
+    }
+    .metric-sub {
+      margin-top: 4px;
+      font-size: 11px;
+      color: var(--text-tertiary);
     }
 
     /* ── Mode Selection Cards (Step 1) ────────────────────────────────────── */
@@ -373,6 +796,7 @@
       align-items: center;
       gap: 7px;
       margin-bottom: 5px;
+      flex-wrap: wrap;
     }
     .mode-desc {
       font-size: 12.5px;
@@ -405,6 +829,11 @@
       color: var(--ok);
       border: 1px solid rgba(48, 209, 88, 0.22);
       white-space: nowrap;
+    }
+    .badge.accent {
+      background: var(--accent-soft);
+      color: #7ab0ff;
+      border-color: rgba(59, 130, 246, 0.28);
     }
     .badge.warn {
       background: var(--warn-soft);
@@ -448,6 +877,11 @@
       font-family: var(--font-sans);
       transition: border-color 120ms ease, box-shadow 120ms ease;
     }
+    input[type="datetime-local"] {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color-scheme: dark;
+    }
     input:hover, select:hover {
       border-color: var(--border-strong);
     }
@@ -482,7 +916,7 @@
       cursor: pointer;
       white-space: nowrap;
       box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
-      transition: background 120ms ease, border-color 120ms ease, opacity 120ms ease, transform 80ms ease;
+      transition: background 120ms ease, border-color 120ms ease, color 120ms ease, opacity 120ms ease, transform 80ms ease;
     }
     .btn:hover:not(:disabled) { background: var(--accent-hover); }
     .btn:active:not(:disabled) { transform: scale(0.988); }
@@ -503,6 +937,27 @@
     .btn.ghost:hover:not(:disabled) {
       color: var(--text-primary);
       background: rgba(255, 255, 255, 0.04);
+    }
+    .btn.danger-ghost {
+      background: transparent;
+      border-color: transparent;
+      color: var(--text-tertiary);
+      padding: 0 9px;
+      box-shadow: none;
+    }
+    .btn.danger-ghost:hover:not(:disabled) {
+      color: var(--err);
+      background: var(--err-soft);
+      border-color: var(--err-border);
+    }
+    .btn.danger-confirm {
+      background: var(--err-soft);
+      border-color: var(--err-border);
+      color: var(--err);
+      box-shadow: none;
+    }
+    .btn.danger-confirm:hover:not(:disabled) {
+      background: rgba(255, 99, 105, 0.2);
     }
     .btn.sm { height: 30px; padding: 0 11px; font-size: 12px; }
     .btn.xs { height: 24px; padding: 0 8px; font-size: 11px; border-radius: var(--r-xs); }
@@ -777,7 +1232,7 @@
       align-items: flex-end;
       padding: 28px 32px;
       cursor: pointer;
-      transition: opacity 320ms ease;
+      transition: opacity 380ms cubic-bezier(0.22, 1, 0.36, 1);
     }
     #splash-overlay img {
       position: absolute;
@@ -902,8 +1357,12 @@
     @media (max-width: 640px) {
       .app-chrome { padding: 12px var(--s-4) 10px; }
       .main { padding: var(--s-4); }
+      .header { flex-wrap: wrap; }
+      .version-tag { display: none; }
       .stepper { grid-template-columns: repeat(2, 1fr); }
-      .modes, .grid2, .pair-progress, .summary-strip { grid-template-columns: 1fr; }
+      .modes, .grid2, .range-inputs, .metric-grid, .pair-progress, .summary-strip { grid-template-columns: 1fr; }
+      .device-card { flex-wrap: wrap; }
+      .device-right { width: 100%; justify-content: space-between; padding-top: 8px; border-top: 1px solid var(--border); }
       .actions-hint { display: none; }
     }
   </style>
@@ -923,11 +1382,22 @@
         <div class="brand">
           <img class="brand-logo" src="logo.png" alt="findmykindle" />
           <h1 class="brand-title">findmykindle</h1>
+          <span class="version-tag">v0.1.0</span>
         </div>
-        <span class="version-tag">v0.1.0</span>
+
+        <div class="header-right">
+          <nav class="top-nav" aria-label="Primary navigation">
+            <button type="button" class="nav-tab active" id="nav-home" aria-current="page" data-onclick="navTo('home')">Home</button>
+            <button type="button" class="nav-tab" id="nav-add" data-onclick="navTo('add')">Add Device</button>
+            <button type="button" class="nav-tab" id="nav-settings" data-onclick="navTo('settings')">
+              Settings
+              <span id="nav-settings-dot" class="status-dot hidden" aria-hidden="true"></span>
+            </button>
+          </nav>
+        </div>
       </div>
 
-      <nav class="stepper" aria-label="Setup steps">
+      <nav class="stepper hidden" id="wizard-stepper" aria-label="Setup steps">
         <button type="button" class="step-pill active" id="pill-1" aria-current="step" data-onclick="goStep(1)">
           <span class="step-num">1</span> Mode
         </button>
@@ -947,269 +1417,470 @@
   <main class="main">
     <div class="shell">
 
-      <!-- Step 1: Mode -->
-      <section class="view" id="step-1">
+      <!-- ── View: Home (Devices List) ─────────────────────────────────────── -->
+      <section class="app-view" id="view-home">
         <div class="view-head">
-          <h2>Choose tracking mode</h2>
-          <p class="desc">Both options broadcast a low-power Bluetooth beacon from your Kindle with live battery reporting.</p>
+          <div class="view-head-text">
+            <h2>Devices</h2>
+            <p class="desc">Your paired Kindles and recent battery / report status.</p>
+          </div>
+          <button type="button" class="btn sm" data-onclick="startAddDevice()">+ Add Device</button>
         </div>
 
-        <div class="modes">
-          <button type="button" class="mode-card selected" id="mode-oh" aria-pressed="true" data-onclick="selectMode('oh')">
-            <div class="mode-top">
-              <span class="mode-icon-box" aria-hidden="true">
-                <svg class="mode-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-                  <circle cx="12" cy="12" r="9"></circle>
-                  <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon>
-                </svg>
-              </span>
-              <span class="mode-radio" aria-hidden="true"></span>
-            </div>
-            <div class="mode-title">OpenHaystack <span class="badge">Recommended</span></div>
-            <div class="mode-desc">Generate a private tracking key locally and view your Kindle in <b>OpenTagViewer</b> or <b>go-haystack</b>.</div>
-            <div class="mode-spec">No Apple ID · Android / Desktop viewer</div>
-          </button>
-
-          <button type="button" class="mode-card" id="mode-bs" aria-pressed="false" data-onclick="selectMode('bs')">
-            <div class="mode-top">
-              <span class="mode-icon-box" aria-hidden="true">
-                <svg class="mode-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 1 1 13 0c0 5.4-6.5 11-6.5 11z"></path>
-                  <circle cx="12" cy="10" r="2.2"></circle>
-                </svg>
-              </span>
-              <span class="mode-radio" aria-hidden="true"></span>
-            </div>
-            <div class="mode-title">Apple Find My <span class="badge warn">Optional</span></div>
-            <div class="mode-desc">Sign in with your Apple ID to view your Kindle inside Apple's native Find My app under Items.</div>
-            <div class="mode-spec">Requires Apple ID · Native iOS / macOS</div>
-          </button>
+        <div id="home-empty" class="empty-state hidden">
+          <div class="empty-icon" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+              <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+            </svg>
+          </div>
+          <h3>No Kindles paired yet</h3>
+          <p>Pair a Kindle using OpenHaystack or Apple Find My to check its battery level and beacon activity here.</p>
+          <div class="empty-actions">
+            <button type="button" class="btn" data-onclick="startAddDevice()">Add Device</button>
+            <button type="button" id="home-empty-settings-link" class="link-btn hidden" data-onclick="openSettingsForSignIn()">Set up Apple Find My in Settings →</button>
+          </div>
         </div>
 
-        <div class="actions">
-          <span class="actions-hint">Press <span class="kbd">⌘[</span> anytime to go back</span>
-          <button type="button" class="btn" data-onclick="goStep(2)">Continue →</button>
-        </div>
+        <div id="device-list" class="device-list hidden" aria-live="polite"></div>
       </section>
 
-      <!-- Step 2: Keys -->
-      <section class="view hidden" id="step-2">
-        <div id="key-confirm-row" class="confirm-row hidden" style="margin-top: 0; margin-bottom: 12px;">
-          <div class="confirm-info">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
-            <span id="key-confirm-label" class="confirm-label mono"></span>
-          </div>
-          <button type="button" class="btn secondary xs" data-onclick="revealLastArtifact(this)">Reveal in Finder</button>
-        </div>
-
-        <div id="key-status-wrap" class="status-wrap hidden" style="margin-top: 0; margin-bottom: 14px;">
-          <div id="key-status" class="status-box"></div>
-          <button type="button" class="btn secondary xs copy-btn" data-onclick="copyStatus('key-status', this)">Copy</button>
-        </div>
-
-        <div id="keys-oh">
-          <div class="view-head">
-            <h2>Generate tracking keys</h2>
-            <p class="desc">Creates a private viewer key and a matching beacon key for your Kindle. Nothing leaves this computer.</p>
-          </div>
-          <div class="surface">
-            <div class="btn-row">
-              <button type="button" class="btn" data-onclick="genKeys(this)">Generate Tracking Keys</button>
-            </div>
-            <details class="disclosure">
-              <summary>Advanced: output directory</summary>
-              <div class="disclosure-body">
-                <label>Output directory (writes <code>kindle.keys</code> and <code>haystack.key</code>)<input id="keyOut" value="." /></label>
-              </div>
-            </details>
-          </div>
-        </div>
-
-        <div id="keys-bs" class="hidden">
-          <div class="view-head">
-            <h2>Apple Find My <span class="badge muted" id="apple-feature-badge">Checking…</span></h2>
-            <p class="desc" id="apple-backend-msg">Checking Apple Find My availability…</p>
-          </div>
-
-          <div id="apple-session-panel" class="surface hidden">
-            <div class="surface-head">
-              <span class="surface-title">Apple Sign In</span>
-              <span class="badge muted" id="apple-session-badge">Signed out</span>
-            </div>
-            <p class="surface-note" id="apple-setup-status">Checking local sign-in setup…</p>
-            <div class="grid2">
-              <label>Apple ID email<input id="apple-email" type="email" autocomplete="username" placeholder="you@icloud.com" /></label>
-              <label>Password<input id="apple-password" type="password" autocomplete="current-password" placeholder="Required for sign-in" /></label>
-            </div>
-            <div class="btn-row">
-              <button type="button" id="btn-apple-login" class="btn" data-onclick="appleLogin(this)">Sign In</button>
-              <button type="button" id="btn-apple-prepare" class="btn hidden" data-onclick="applePrepareAll(this)">Prepare Apple Find My</button>
-              <button type="button" id="btn-apple-open-2fa" class="btn secondary hidden" data-onclick="open2faModal()">Enter Verification Code</button>
-              <button type="button" id="btn-apple-check" class="btn secondary hidden" data-onclick="appleRegisterBeacon(this)">Check Find My Readiness</button>
-              <button type="button" id="btn-apple-refresh" class="btn secondary sm hidden" data-onclick="appleRefreshState(false, this)">Refresh State</button>
-              <button type="button" id="btn-apple-save" class="btn secondary sm hidden" data-onclick="appleSaveState(this)">Save Session</button>
-              <button type="button" id="btn-apple-logout" class="btn ghost sm hidden" data-onclick="appleLogout(this)">Log Out</button>
-            </div>
-
-            <details class="disclosure" id="apple-create-details">
-              <summary>Create item in Apple Find My</summary>
-              <div class="disclosure-body">
-                <p class="surface-note">Unlocks your existing Find My zone key once using a trusted device's screen passcode (never saved; one attempt only) and creates a brand-new item.</p>
-                <div class="grid2">
-                  <label>Tracker name<input id="apple-tracker-name" value="Kindle" placeholder="e.g. Kindle Paperwhite" /></label>
-                  <label>Emoji<input id="apple-tracker-emoji" value="📖" maxlength="4" placeholder="📖" /></label>
-                </div>
-                <div class="inline-row">
-                  <button type="button" class="btn secondary sm" data-onclick="appleLoadRecoveryDevices(this)">Load Devices</button>
-                  <label>Trusted device
-                    <select id="apple-recovery-device">
-                      <option value="">Load devices first…</option>
-                    </select>
-                  </label>
-                </div>
-                <div class="inline-row" style="margin-bottom: 0;">
-                  <label>Device screen passcode (one attempt)
-                    <input id="apple-recovery-passcode" type="password" autocomplete="off" placeholder="Screen unlock passcode" />
-                  </label>
-                  <button type="button" class="btn sm" data-onclick="appleCreateBeaconLive(this)">Create in Find My</button>
-                </div>
-              </div>
-            </details>
-
-            <details class="disclosure">
-              <summary>Advanced: custom file paths</summary>
-              <div class="disclosure-body">
-                <div class="grid2" style="margin-bottom: 0;">
-                  <label>CoreADI.x86_64 path (optional)<input id="apple-coreadi" placeholder="Auto (app data dir)" /></label>
-                  <label>machine.json path (optional)<input id="apple-machine" placeholder="Auto (app data dir)" /></label>
-                </div>
-              </div>
-            </details>
-          </div>
-
-          <details class="disclosure">
-            <summary>Import existing tracker backup (optional)</summary>
-            <div class="disclosure-body">
-              <p class="surface-note">Convert an existing tracker backup into a Kindle seed file.</p>
-              <div class="grid2">
-                <label>Tracker backup file<input id="trackerPath" value="" placeholder="e.g. tracker.private.json" /></label>
-                <label>Output seed file<input id="seedOut" value="findmy_seed.txt" /></label>
-              </div>
-              <button type="button" class="btn secondary sm" data-onclick="exportSeed(this)">Export Seed</button>
-            </div>
-          </details>
-        </div>
-
-        <div class="actions">
-          <button type="button" class="btn ghost" data-onclick="goStep(1)">← Back</button>
-          <button type="button" class="btn" data-onclick="goStep(3)">Continue →</button>
-        </div>
-      </section>
-
-      <!-- Step 3: Kindle -->
-      <section class="view hidden" id="step-3">
-        <div class="view-head">
-          <h2>Send key to your Kindle</h2>
-          <p class="desc">Enter the local IP address and 6-digit one-time PIN displayed on your Kindle screen.</p>
+      <!-- ── View: Device Status Sub-view ──────────────────────────────────── -->
+      <section class="app-view hidden" id="view-device">
+        <div class="back-link-row">
+          <button type="button" class="btn ghost sm" data-onclick="backToDevices()">← Back to Devices</button>
         </div>
 
         <div class="surface">
-          <div class="helper-bar">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
-            <span>In KUAL: <b>findmykindle → Receive Key (Pairing Server)</b></span>
-          </div>
-
-          <div class="grid2">
-            <label>Kindle IP address
-              <div class="ip-scan-wrap">
-                <input id="host" value="" placeholder="192.168.1.50" />
-                <button type="button" class="btn secondary sm" data-onclick="scanKindleNetwork(this)">Scan Network</button>
-              </div>
-            </label>
-            <label>6-digit Pairing PIN
-              <input id="pairPin" value="" maxlength="6" placeholder="482910" inputmode="numeric" />
-            </label>
-          </div>
-          <div id="scan-results" class="scan-results hidden"></div>
-
-          <div class="btn-row">
-            <button type="button" class="btn" data-onclick="uploadCredential(this)">Send Key to Kindle</button>
-          </div>
-
-          <div id="pair-progress" class="pair-progress hidden" aria-live="polite">
-            <div class="pair-step" id="pair-step-connect"><span class="dot"></span><span>Connecting</span></div>
-            <div class="pair-step" id="pair-step-send"><span class="dot"></span><span>Sending key</span></div>
-            <div class="pair-step" id="pair-step-confirm"><span class="dot"></span><span>Confirming</span></div>
-          </div>
-
-          <details class="disclosure">
-            <summary>Advanced: pairing port</summary>
-            <div class="disclosure-body">
-              <label style="max-width: 180px;">Port<input id="port" type="number" min="1" max="65535" value="8787" /></label>
-            </div>
-          </details>
-
-          <details id="pair-log-details" class="disclosure hidden">
-            <summary>Technical log</summary>
-            <div class="disclosure-body">
-              <div id="kindle-status-wrap" class="status-wrap hidden" style="margin-top: 0;">
-                <div id="kindle-status" class="status-box"></div>
-                <button type="button" class="btn secondary xs copy-btn" data-onclick="copyStatus('kindle-status', this)">Copy</button>
+          <div class="device-header-card">
+            <div class="device-header-left">
+              <span class="device-header-emoji" id="detail-emoji">📖</span>
+              <div>
+                <h2 class="device-header-title">
+                  <span id="detail-name">Kindle</span>
+                  <span class="badge muted" id="detail-mode-badge">OpenHaystack</span>
+                </h2>
+                <div class="device-header-sub">
+                  <span class="mono" id="detail-host">—</span>
+                  <span aria-hidden="true">·</span>
+                  <span id="detail-paired">Paired —</span>
+                </div>
               </div>
             </div>
-          </details>
+            <button type="button" class="btn danger-ghost sm" id="detail-remove-btn" data-onclick="removeCurrentDevice(this)">Remove</button>
+          </div>
         </div>
 
-        <div class="actions">
-          <button type="button" class="btn ghost" data-onclick="goStep(2)">← Back</button>
-          <button type="button" class="btn" data-onclick="goStep(4)">Finish →</button>
+        <div id="detail-apple-prompt" class="info-bar warn hidden" style="margin-top: 12px;">
+          <div class="info-bar-main">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
+            <span>Sign in to Apple Find My in Settings to refresh battery and report counts.</span>
+          </div>
+          <button type="button" class="btn secondary xs" data-onclick="navTo('settings')">Go to Settings</button>
+        </div>
+
+        <div class="surface" style="margin-top: 12px;">
+          <div class="range-toolbar">
+            <div>
+              <div class="surface-title" style="margin-bottom: 6px;">Status window (last 7 days)</div>
+              <div class="preset-group" role="group" aria-label="Quick time range presets">
+                <button type="button" class="preset-btn" id="preset-24h" data-onclick="setStatusPreset(24)">24h</button>
+                <button type="button" class="preset-btn" id="preset-3d" data-onclick="setStatusPreset(72)">3d</button>
+                <button type="button" class="preset-btn active" id="preset-7d" data-onclick="setStatusPreset(168)">7d</button>
+              </div>
+            </div>
+            <button type="button" class="btn sm" id="btn-refresh-status" data-onclick="refreshDeviceStatus(this)">Refresh Status</button>
+          </div>
+
+          <div class="range-inputs">
+            <label>From
+              <input id="status-start" type="datetime-local" />
+            </label>
+            <label>To
+              <input id="status-end" type="datetime-local" />
+            </label>
+          </div>
+
+          <div class="metric-grid" aria-live="polite">
+            <div class="metric-tile">
+              <div class="metric-label">Battery</div>
+              <div class="metric-value" id="metric-battery">—</div>
+              <div class="metric-sub" id="metric-battery-sub">Last reported</div>
+            </div>
+            <div class="metric-tile">
+              <div class="metric-label">Reports</div>
+              <div class="metric-value" id="metric-reports">—</div>
+              <div class="metric-sub">In selected range</div>
+            </div>
+            <div class="metric-tile">
+              <div class="metric-label">Last Seen</div>
+              <div class="metric-value sm" id="metric-last-seen">—</div>
+              <div class="metric-sub" id="metric-last-seen-sub">Most recent report</div>
+            </div>
+          </div>
+
+          <div id="detail-note" class="info-bar hidden" style="margin-top: 12px;">
+            <span id="detail-note-text"></span>
+          </div>
+
+          <div id="detail-status-wrap" class="status-wrap hidden">
+            <div id="detail-status" class="status-box"></div>
+            <button type="button" class="btn secondary xs copy-btn" data-onclick="copyStatus('detail-status', this)">Copy</button>
+          </div>
         </div>
       </section>
 
-      <!-- Step 4: Ready -->
-      <section class="view hidden" id="step-4">
-        <div class="success-hero">
-          <span class="success-mark" aria-hidden="true">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
-          </span>
-          <div>
-            <h2>Ready to track</h2>
-            <p>Finish these quick steps on your Kindle to start broadcasting.</p>
+      <!-- ── View: Add Device (4-step wizard) ──────────────────────────────── -->
+      <section class="app-view hidden" id="view-add">
+
+        <!-- Step 1: Mode -->
+        <section class="view" id="step-1">
+          <div class="view-head">
+            <div class="view-head-text">
+              <h2>Choose tracking mode</h2>
+              <p class="desc">Both options broadcast a low-power Bluetooth beacon from your Kindle with live battery reporting.</p>
+            </div>
           </div>
+
+          <div class="modes">
+            <button type="button" class="mode-card selected" id="mode-oh" aria-pressed="true" data-onclick="selectMode('oh')">
+              <div class="mode-top">
+                <span class="mode-icon-box" aria-hidden="true">
+                  <svg class="mode-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="9"></circle>
+                    <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon>
+                  </svg>
+                </span>
+                <span class="mode-radio" aria-hidden="true"></span>
+              </div>
+              <div class="mode-title">OpenHaystack <span class="badge">Recommended</span></div>
+              <div class="mode-desc">Generate a private tracking key locally and view your Kindle in <b>OpenTagViewer</b> or <b>go-haystack</b>.</div>
+              <div class="mode-spec">No Apple ID · Android / Desktop viewer</div>
+            </button>
+
+            <button type="button" class="mode-card" id="mode-bs" aria-pressed="false" data-onclick="selectMode('bs')">
+              <div class="mode-top">
+                <span class="mode-icon-box" aria-hidden="true">
+                  <svg class="mode-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 1 1 13 0c0 5.4-6.5 11-6.5 11z"></path>
+                    <circle cx="12" cy="10" r="2.2"></circle>
+                  </svg>
+                </span>
+                <span class="mode-radio" aria-hidden="true"></span>
+              </div>
+              <div class="mode-title">Apple Find My <span class="badge hidden" id="mode-bs-feature-badge"></span></div>
+              <div class="mode-desc">Sign in with your Apple ID to view your Kindle inside Apple's native Find My app under Items.</div>
+              <div class="mode-spec">Requires Apple ID · Native iOS / macOS</div>
+            </button>
+          </div>
+
+          <div id="mode-bs-signin-note" class="info-bar warn hidden" style="margin-top: 12px;">
+            <div class="info-bar-main">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
+              <span>Apple Find My requires signing in once before creating a tracker item.</span>
+            </div>
+            <button type="button" class="btn secondary xs" data-onclick="goSettingsFromAddDevice()">Sign in in Settings →</button>
+          </div>
+
+          <div id="mode-bs-unavailable-note" class="info-bar hidden" style="margin-top: 12px;">
+            <span id="mode-bs-unavailable-msg">Apple Find My sign-in isn't enabled in this build. Use OpenHaystack or import an existing tracker backup in Step 2.</span>
+          </div>
+
+          <div class="actions">
+            <span class="actions-hint">Press <span class="kbd">⌘[</span> anytime to go back</span>
+            <button type="button" class="btn" data-onclick="goStep(2)">Continue →</button>
+          </div>
+        </section>
+
+        <!-- Step 2: Keys -->
+        <section class="view hidden" id="step-2">
+          <div id="key-confirm-row" class="confirm-row hidden" style="margin-top: 0; margin-bottom: 12px;">
+            <div class="confirm-info">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
+              <span id="key-confirm-label" class="confirm-label mono"></span>
+            </div>
+            <button type="button" class="btn secondary xs" data-onclick="revealLastArtifact(this)">Reveal in Finder</button>
+          </div>
+
+          <div id="key-status-wrap" class="status-wrap hidden" style="margin-top: 0; margin-bottom: 14px;">
+            <div id="key-status" class="status-box"></div>
+            <button type="button" class="btn secondary xs copy-btn" data-onclick="copyStatus('key-status', this)">Copy</button>
+          </div>
+
+          <div id="keys-oh">
+            <div class="view-head">
+              <div class="view-head-text">
+                <h2>Generate tracking keys</h2>
+                <p class="desc">Creates a private viewer key and a matching beacon key for your Kindle. Nothing leaves this computer.</p>
+              </div>
+            </div>
+            <div class="surface">
+              <div class="grid2">
+                <label>Device name<input id="oh-tracker-name" value="Kindle" placeholder="e.g. Kindle Paperwhite" /></label>
+                <label>Emoji<input id="oh-tracker-emoji" value="📖" maxlength="4" placeholder="📖" /></label>
+              </div>
+              <div class="btn-row">
+                <button type="button" class="btn" data-onclick="genKeys(this)">Generate Tracking Keys</button>
+              </div>
+              <details class="disclosure">
+                <summary>Advanced: output directory</summary>
+                <div class="disclosure-body">
+                  <label>Output directory (writes <code>kindle.keys</code> and <code>haystack.key</code>)<input id="keyOut" value="." /></label>
+                </div>
+              </details>
+            </div>
+          </div>
+
+          <div id="keys-bs" class="hidden">
+            <div class="view-head">
+              <div class="view-head-text">
+                <h2>Apple Find My <span class="badge hidden" id="apple-feature-badge"></span></h2>
+                <p class="desc">Create a Find My item for your Kindle, or import an existing tracker backup.</p>
+              </div>
+            </div>
+
+            <div class="account-strip" id="bs-account-strip">
+              <div class="account-strip-left">
+                <span class="status-dot warn" id="bs-account-dot" aria-hidden="true"></span>
+                <span id="bs-account-text">Not signed in to Apple Find My</span>
+              </div>
+              <button type="button" class="link-btn" data-onclick="goSettingsFromAddDevice()">Change in Settings</button>
+            </div>
+
+            <div class="surface" id="bs-create-surface">
+              <div class="surface-head">
+                <span class="surface-title">Create item in Apple Find My</span>
+                <button type="button" class="btn secondary xs" data-onclick="appleLoadRecoveryDevices(this)">Load Devices</button>
+              </div>
+              <p class="surface-note">Unlocks your existing Find My zone key once using a trusted device's screen passcode (never saved; one attempt only) and creates a brand-new item.</p>
+
+              <div class="grid2">
+                <label>Tracker name<input id="apple-tracker-name" value="Kindle" placeholder="e.g. Kindle Paperwhite" /></label>
+                <label>Emoji<input id="apple-tracker-emoji" value="📖" maxlength="4" placeholder="📖" /></label>
+              </div>
+              <div class="inline-row">
+                <label>Trusted device
+                  <select id="apple-recovery-device">
+                    <option value="">Load devices first…</option>
+                  </select>
+                </label>
+              </div>
+              <div class="inline-row" style="margin-bottom: 0;">
+                <label>Device screen passcode (one attempt)
+                  <input id="apple-recovery-passcode" type="password" autocomplete="off" placeholder="Screen unlock passcode" />
+                </label>
+                <button type="button" class="btn sm" data-onclick="appleCreateBeaconLive(this)">Create in Find My</button>
+              </div>
+              <p class="surface-note" id="bs-recovery-hint" style="margin: 10px 0 0; color: var(--text-tertiary); font-size: 11.5px;"></p>
+            </div>
+
+            <details class="disclosure">
+              <summary>Import existing tracker backup (optional)</summary>
+              <div class="disclosure-body">
+                <p class="surface-note">Convert an existing tracker backup into a Kindle seed file.</p>
+                <div class="grid2">
+                  <label>Tracker backup file<input id="trackerPath" value="" placeholder="e.g. tracker.private.json" /></label>
+                  <label>Output seed file<input id="seedOut" value="findmy_seed.txt" /></label>
+                </div>
+                <button type="button" class="btn secondary sm" data-onclick="exportSeed(this)">Export Seed</button>
+              </div>
+            </details>
+          </div>
+
+          <div class="actions">
+            <button type="button" class="btn ghost" data-onclick="goStep(1)">← Back</button>
+            <button type="button" class="btn" data-onclick="goStep(3)">Continue →</button>
+          </div>
+        </section>
+
+        <!-- Step 3: Kindle -->
+        <section class="view hidden" id="step-3">
+          <div class="view-head">
+            <div class="view-head-text">
+              <h2>Send key to your Kindle</h2>
+              <p class="desc">Enter the local IP address and 6-digit one-time PIN displayed on your Kindle screen.</p>
+            </div>
+          </div>
+
+          <div class="surface">
+            <div class="helper-bar">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
+              <span>In KUAL: <b>findmykindle → Receive Key (Pairing Server)</b></span>
+            </div>
+
+            <div class="grid2">
+              <label>Kindle IP address
+                <div class="ip-scan-wrap">
+                  <input id="host" value="" placeholder="192.168.1.50" />
+                  <button type="button" class="btn secondary sm" data-onclick="scanKindleNetwork(this)">Scan Network</button>
+                </div>
+              </label>
+              <label>6-digit Pairing PIN
+                <input id="pairPin" value="" maxlength="6" placeholder="482910" inputmode="numeric" />
+              </label>
+            </div>
+            <div id="scan-results" class="scan-results hidden"></div>
+
+            <div class="btn-row">
+              <button type="button" class="btn" data-onclick="uploadCredential(this)">Send Key to Kindle</button>
+            </div>
+
+            <div id="pair-progress" class="pair-progress hidden" aria-live="polite">
+              <div class="pair-step" id="pair-step-connect"><span class="dot"></span><span>Connecting</span></div>
+              <div class="pair-step" id="pair-step-send"><span class="dot"></span><span>Sending key</span></div>
+              <div class="pair-step" id="pair-step-confirm"><span class="dot"></span><span>Confirming</span></div>
+            </div>
+
+            <details class="disclosure">
+              <summary>Advanced: pairing port</summary>
+              <div class="disclosure-body">
+                <label style="max-width: 180px;">Port<input id="port" type="number" min="1" max="65535" value="8787" /></label>
+              </div>
+            </details>
+
+            <details id="pair-log-details" class="disclosure hidden">
+              <summary>Technical log</summary>
+              <div class="disclosure-body">
+                <div id="kindle-status-wrap" class="status-wrap hidden" style="margin-top: 0;">
+                  <div id="kindle-status" class="status-box"></div>
+                  <button type="button" class="btn secondary xs copy-btn" data-onclick="copyStatus('kindle-status', this)">Copy</button>
+                </div>
+              </div>
+            </details>
+          </div>
+
+          <div class="actions">
+            <button type="button" class="btn ghost" data-onclick="goStep(2)">← Back</button>
+            <button type="button" class="btn" data-onclick="goStep(4)">Finish →</button>
+          </div>
+        </section>
+
+        <!-- Step 4: Ready -->
+        <section class="view hidden" id="step-4">
+          <div class="success-hero">
+            <span class="success-mark" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+            </span>
+            <div>
+              <h2>Ready to track</h2>
+              <p>Finish these quick steps on your Kindle to start broadcasting.</p>
+            </div>
+          </div>
+
+          <div class="summary-strip" aria-label="Setup summary">
+            <div class="summary-item">
+              <div class="summary-key">Mode</div>
+              <div class="summary-val mono" id="summary-mode">OpenHaystack</div>
+            </div>
+            <div class="summary-item">
+              <div class="summary-key">Kindle</div>
+              <div class="summary-val mono" id="summary-kindle">Not paired</div>
+            </div>
+            <div class="summary-item">
+              <div class="summary-key">Key</div>
+              <div class="summary-val mono" id="summary-key">Not generated</div>
+            </div>
+          </div>
+
+          <ul class="checklist">
+            <li id="final-upload-status">1. Return to Step 3 to upload your key</li>
+            <li>2. Open <b>KUAL → findmykindle → Enable (Burst mode)</b>.</li>
+            <li>3. Default preset is <b>60s burst / 15m sleep</b> (adjustable under <b>Burst Preset</b>).</li>
+            <li id="final-viewer">4. Import your private key file into <b>OpenTagViewer / go-haystack</b>.</li>
+          </ul>
+
+          <div class="actions">
+            <button type="button" class="btn ghost" data-onclick="resetWizard()">Run Again</button>
+            <button type="button" class="btn" data-onclick="finishToHome()">Done</button>
+          </div>
+        </section>
+
+      </section>
+
+      <!-- ── View: Settings ────────────────────────────────────────────────── -->
+      <section class="app-view hidden" id="view-settings">
+        <div class="view-head">
+          <div class="view-head-text">
+            <h2>Settings</h2>
+            <p class="desc" id="apple-backend-msg">Manage your Apple Find My sign-in and local setup.</p>
+          </div>
+          <span class="badge hidden" id="settings-apple-badge"></span>
         </div>
 
-        <div class="summary-strip" aria-label="Setup summary">
-          <div class="summary-item">
-            <div class="summary-key">Mode</div>
-            <div class="summary-val mono" id="summary-mode">OpenHaystack</div>
+        <div id="settings-return-bar" class="info-bar ok hidden" style="margin-bottom: 12px;">
+          <div class="info-bar-main">
+            <span>Signed in to Apple Find My. Continue setting up your Kindle.</span>
           </div>
-          <div class="summary-item">
-            <div class="summary-key">Kindle</div>
-            <div class="summary-val mono" id="summary-kindle">Not paired</div>
-          </div>
-          <div class="summary-item">
-            <div class="summary-key">Key</div>
-            <div class="summary-val mono" id="summary-key">Not generated</div>
-          </div>
+          <button type="button" class="btn sm" data-onclick="returnToAddDeviceStep2()">Return to Add Device →</button>
         </div>
 
-        <ul class="checklist">
-          <li id="final-upload-status">1. Return to Step 3 to upload your key</li>
-          <li>2. Open <b>KUAL → findmykindle → Enable (Burst mode)</b>.</li>
-          <li>3. Default preset is <b>60s burst / 15m sleep</b> (adjustable under <b>Burst Preset</b>).</li>
-          <li id="final-viewer">4. Import your private key file into <b>OpenTagViewer / go-haystack</b>.</li>
-        </ul>
+        <div id="apple-session-panel" class="surface hidden">
+          <div class="surface-head">
+            <span class="surface-title">Apple Find My Account</span>
+            <span class="badge muted" id="apple-session-badge">Signed out</span>
+          </div>
+          <p class="surface-note" id="apple-setup-status">Checking local sign-in setup…</p>
 
-        <div class="actions">
-          <button type="button" class="btn ghost" data-onclick="resetWizard()">Run Again</button>
-          <button type="button" class="btn" data-onclick="closeApp()">Done</button>
+          <div class="info-bar" id="apple-machine-note" style="margin-bottom: 12px;">
+            <div class="info-bar-main">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0; color: var(--text-tertiary);" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
+              <span>A local virtual Mac machine (<span class="mono" id="apple-machine-serial">FINDKINDLExx</span>) is used for Apple sign-in and can be removed anytime in <b>Apple Account → Devices</b>.</span>
+            </div>
+          </div>
+
+          <div class="grid2">
+            <label>Apple ID email<input id="apple-email" type="email" autocomplete="username" placeholder="you@icloud.com" /></label>
+            <label>Password<input id="apple-password" type="password" autocomplete="current-password" placeholder="Required for sign-in" /></label>
+          </div>
+
+          <div class="btn-row">
+            <button type="button" id="btn-apple-login" class="btn" data-onclick="appleLogin(this)">Sign In</button>
+            <button type="button" id="btn-apple-prepare" class="btn hidden" data-onclick="applePrepareAll(this)">Prepare Apple Find My</button>
+            <button type="button" id="btn-apple-open-2fa" class="btn secondary hidden" data-onclick="open2faModal()">Enter Verification Code</button>
+            <button type="button" id="btn-apple-check" class="btn secondary hidden" data-onclick="appleRegisterBeacon(this)">Check Find My Readiness</button>
+            <button type="button" id="btn-apple-refresh" class="btn secondary sm hidden" data-onclick="appleRefreshState(false, this)">Refresh State</button>
+            <button type="button" id="btn-apple-save" class="btn secondary sm hidden" data-onclick="appleSaveState(this)">Save Session</button>
+            <button type="button" id="btn-apple-logout" class="btn ghost sm hidden" data-onclick="appleLogout(this)">Log Out</button>
+          </div>
+
+          <div id="settings-status-wrap" class="status-wrap hidden">
+            <div id="settings-status" class="status-box"></div>
+            <button type="button" class="btn secondary xs copy-btn" data-onclick="copyStatus('settings-status', this)">Copy</button>
+          </div>
+
+          <details class="disclosure">
+            <summary>Advanced: custom file paths</summary>
+            <div class="disclosure-body">
+              <div class="grid2" style="margin-bottom: 0;">
+                <label>CoreADI.x86_64 path (optional)<input id="apple-coreadi" placeholder="Auto (app data dir)" /></label>
+                <label>machine.json path (optional)<input id="apple-machine" placeholder="Auto (app data dir)" /></label>
+              </div>
+            </div>
+          </details>
+        </div>
+
+        <div id="settings-apple-unavailable" class="surface hidden">
+          <div class="surface-head">
+            <span class="surface-title">Apple Find My Account</span>
+            <span class="badge warn">Unavailable</span>
+          </div>
+          <p class="surface-note" id="settings-apple-unavailable-msg" style="margin-bottom: 0;">Apple Find My sign-in isn't enabled in this build. You can still pair Kindles with OpenHaystack or import an existing tracker backup.</p>
+        </div>
+
+        <div class="surface" id="settings-storage-panel" style="margin-top: 12px;">
+          <div class="surface-head" style="margin-bottom: 6px;">
+            <span class="surface-title">Local Data</span>
+          </div>
+          <div style="font-size: 12px; color: var(--text-secondary);">
+            App data directory: <span class="mono" id="settings-data-dir" style="color: var(--text-primary);">—</span>
+          </div>
         </div>
       </section>
 
     </div>
   </main>
 
-  <!-- Native Apple-style 6-digit 2FA popup -->
+  <!-- Native Apple-style 6-digit 2FA popup (kept at body root) -->
   <div id="apple-2fa-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="apple-2fa-modal-title">
     <div class="modal-sheet">
       <div class="modal-icon" aria-hidden="true">
@@ -1248,8 +1919,14 @@
 
   <script>
     const invoke = (cmd, args) => window.__TAURI__.core.invoke(cmd, args);
-    const val = (id) => document.getElementById(id).value;
+    const val = (id) => {
+      const el = document.getElementById(id);
+      return el ? el.value : "";
+    };
 
+    const SEVEN_DAYS_SEC = 7 * 24 * 60 * 60;
+
+    let appView = "home"; // "home" | "add" | "settings" | "device"
     let currentStep = 1;
     let mode = "oh";
     let credentialUploaded = false;
@@ -1259,9 +1936,24 @@
     let lastKeyFingerprint = "";
     let pairedHost = "";
     let pairStageTimer = null;
+
+    let appleBackendEnabled = false;
     let appleSetupReady = false;
     let appleSessionState = "logged_out";
+    let appleEmail = "";
+    let appleMachineSerial = "";
+    let appleSavedStatePresent = false;
+    let returnToAddDevice = false;
+    let defaultDataDir = "";
 
+    let devices = [];
+    let activeDeviceId = null;
+    let pendingRemoveId = null;
+    let pendingRemoveTimer = null;
+    let activePresetHours = 168;
+    let recoveryAutoLoadedForSession = false;
+
+    // ── Formatting & Helpers ────────────────────────────────────────────────
     function truncateMiddle(str, maxLen) {
       const s = String(str || "");
       if (s.length <= maxLen) return s;
@@ -1269,6 +1961,527 @@
       return s.slice(0, side) + "…" + s.slice(-side);
     }
 
+    function modeLabel(m) {
+      return m === "bs" ? "Apple Find My" : "OpenHaystack";
+    }
+
+    function formatDateShort(unixSec) {
+      if (!unixSec) return "—";
+      const d = new Date(unixSec * 1000);
+      if (Number.isNaN(d.getTime())) return "—";
+      return d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+    }
+
+    function formatRelativeOrDate(unixSec) {
+      if (!unixSec) return "—";
+      const now = Math.floor(Date.now() / 1000);
+      const diff = Math.max(0, now - unixSec);
+      if (diff < 60) return "Just now";
+      if (diff < 3600) return Math.floor(diff / 60) + "m ago";
+      if (diff < 86400) return Math.floor(diff / 3600) + "h ago";
+      const d = new Date(unixSec * 1000);
+      return d.toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+    }
+
+    function toDatetimeLocalValue(unixSec) {
+      const d = new Date(unixSec * 1000);
+      const pad = (n) => String(n).padStart(2, "0");
+      return (
+        d.getFullYear() + "-" +
+        pad(d.getMonth() + 1) + "-" +
+        pad(d.getDate()) + "T" +
+        pad(d.getHours()) + ":" +
+        pad(d.getMinutes())
+      );
+    }
+
+    function parseDatetimeLocalToUnix(str) {
+      if (!str) return null;
+      const ms = new Date(str).getTime();
+      if (Number.isNaN(ms)) return null;
+      return Math.floor(ms / 1000);
+    }
+
+    function isSignedIn(state) {
+      return state === "logged_in" || state === "authenticated";
+    }
+
+    function friendlySessionLabel(state) {
+      if (state === "logged_in") return "Signed in";
+      if (state === "authenticated") return "Authenticated";
+      if (state === "require_2fa") return "Needs 2FA";
+      if (state === "logged_out") return "Signed out";
+      if (state === "unavailable") return "Unavailable";
+      return state || "Unknown";
+    }
+
+    function joinPath(dir, filename) {
+      const clean = String(dir || "").replace(/\/+$/, "");
+      if (!clean) return filename;
+      return clean + "/" + filename;
+    }
+
+    function generateDeviceId() {
+      if (window.crypto && typeof window.crypto.randomUUID === "function") {
+        return window.crypto.randomUUID();
+      }
+      return "dev-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
+    }
+
+    async function withBusy(btn, fn) {
+      if (!btn) return await fn();
+      const orig = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = "Working…";
+      try {
+        return await fn();
+      } finally {
+        btn.disabled = false;
+        btn.textContent = orig;
+      }
+    }
+
+    function clearBox(id) {
+      const el = document.getElementById(id);
+      const wrap = document.getElementById(id + "-wrap");
+      if (el) {
+        el.textContent = "";
+        el.className = "status-box";
+      }
+      if (wrap) wrap.classList.add("hidden");
+    }
+
+    function showBox(id, text, kind) {
+      const el = document.getElementById(id);
+      const wrap = document.getElementById(id + "-wrap");
+      if (el) {
+        el.textContent = text;
+        el.className = "status-box " + (kind || "");
+      }
+      if (wrap) wrap.classList.remove("hidden");
+    }
+
+    async function copyStatus(id, btn) {
+      const el = document.getElementById(id);
+      const text = el ? (el.textContent || "") : "";
+      if (!text) return;
+      try {
+        await navigator.clipboard.writeText(text);
+        const orig = btn.textContent;
+        btn.textContent = "Copied!";
+        setTimeout(() => { btn.textContent = orig; }, 1400);
+      } catch (e) {
+        const orig = btn.textContent;
+        btn.textContent = "Failed";
+        setTimeout(() => { btn.textContent = orig; }, 1400);
+      }
+    }
+
+    // ── Top-level Navigation ────────────────────────────────────────────────
+    function navTo(view) {
+      appView = view;
+      const map = {
+        home: "view-home",
+        device: "view-device",
+        add: "view-add",
+        settings: "view-settings",
+      };
+      Object.entries(map).forEach(([k, id]) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        const active = k === view;
+        el.classList.toggle("hidden", !active);
+        if (active) {
+          el.classList.remove("view-enter");
+          void el.offsetWidth;
+          el.classList.add("view-enter");
+        }
+      });
+
+      const navHome = document.getElementById("nav-home");
+      const navAdd = document.getElementById("nav-add");
+      const navSettings = document.getElementById("nav-settings");
+      const isHomeFamily = view === "home" || view === "device";
+      navHome.classList.toggle("active", isHomeFamily);
+      navAdd.classList.toggle("active", view === "add");
+      navSettings.classList.toggle("active", view === "settings");
+      if (isHomeFamily) navHome.setAttribute("aria-current", "page"); else navHome.removeAttribute("aria-current");
+      if (view === "add") navAdd.setAttribute("aria-current", "page"); else navAdd.removeAttribute("aria-current");
+      if (view === "settings") navSettings.setAttribute("aria-current", "page"); else navSettings.removeAttribute("aria-current");
+
+      const stepper = document.getElementById("wizard-stepper");
+      if (stepper) stepper.classList.toggle("hidden", view !== "add");
+
+      if (view === "home") {
+        loadDevices();
+      } else if (view === "add") {
+        syncModeUI();
+        if (currentStep === 2 && mode === "bs" && isSignedIn(appleSessionState)) {
+          quietAutoLoadRecoveryDevices();
+        }
+      } else if (view === "settings") {
+        syncSettingsUI();
+      }
+    }
+
+    function startAddDevice() {
+      navTo("add");
+    }
+
+    function openSettingsForSignIn() {
+      returnToAddDevice = false;
+      navTo("settings");
+    }
+
+    function goSettingsFromAddDevice() {
+      returnToAddDevice = true;
+      navTo("settings");
+    }
+
+    function returnToAddDeviceStep2() {
+      returnToAddDevice = false;
+      selectMode("bs");
+      navTo("add");
+      goStep(2);
+    }
+
+    function backToDevices() {
+      activeDeviceId = null;
+      clearPendingRemove();
+      navTo("home");
+    }
+
+    async function finishToHome() {
+      await loadDevices();
+      navTo("home");
+    }
+
+    // ── Devices List & Status Sub-view ──────────────────────────────────────
+    async function loadDevices() {
+      try {
+        const res = await invoke("list_devices");
+        devices = Array.isArray(res) ? res : [];
+      } catch (e) {
+        devices = [];
+      }
+      renderDevices();
+    }
+
+    function clearPendingRemove() {
+      pendingRemoveId = null;
+      if (pendingRemoveTimer) {
+        clearTimeout(pendingRemoveTimer);
+        pendingRemoveTimer = null;
+      }
+    }
+
+    function renderDevices() {
+      const empty = document.getElementById("home-empty");
+      const list = document.getElementById("device-list");
+      const settingsLink = document.getElementById("home-empty-settings-link");
+      if (settingsLink) {
+        settingsLink.classList.toggle("hidden", !(appleBackendEnabled && !isSignedIn(appleSessionState)));
+      }
+      if (!devices.length) {
+        empty.classList.remove("hidden");
+        list.classList.add("hidden");
+        list.innerHTML = "";
+        return;
+      }
+      empty.classList.add("hidden");
+      list.classList.remove("hidden");
+      list.innerHTML = "";
+
+      devices.forEach((dev) => {
+        const card = document.createElement("div");
+        card.className = "device-card";
+        card.setAttribute("role", "button");
+        card.setAttribute("tabindex", "0");
+
+        const openDetail = () => openDeviceDetail(dev.id);
+        card.addEventListener("click", openDetail);
+        card.addEventListener("keydown", (ev) => {
+          if (ev.key === "Enter" || ev.key === " ") {
+            ev.preventDefault();
+            openDetail();
+          }
+        });
+
+        const main = document.createElement("div");
+        main.className = "device-main";
+
+        const emoji = document.createElement("span");
+        emoji.className = "device-emoji";
+        emoji.textContent = dev.emoji || "📖";
+
+        const info = document.createElement("div");
+        info.className = "device-info";
+
+        const titleRow = document.createElement("div");
+        titleRow.className = "device-title-row";
+
+        const name = document.createElement("span");
+        name.className = "device-name";
+        name.textContent = dev.name || "Kindle";
+
+        const badge = document.createElement("span");
+        badge.className = dev.mode === "bs" ? "badge accent" : "badge muted";
+        badge.textContent = modeLabel(dev.mode);
+
+        titleRow.appendChild(name);
+        titleRow.appendChild(badge);
+
+        const meta = document.createElement("div");
+        meta.className = "device-meta";
+
+        const ip = document.createElement("span");
+        ip.className = "mono";
+        ip.textContent = dev.host || "No host";
+        meta.appendChild(ip);
+
+        if (dev.paired_at_unix) {
+          const sep = document.createElement("span");
+          sep.className = "sep";
+          sep.textContent = "·";
+          const paired = document.createElement("span");
+          paired.textContent = "Paired " + formatDateShort(dev.paired_at_unix);
+          meta.appendChild(sep);
+          meta.appendChild(paired);
+        }
+
+        info.appendChild(titleRow);
+        info.appendChild(meta);
+        main.appendChild(emoji);
+        main.appendChild(info);
+
+        const right = document.createElement("div");
+        right.className = "device-right";
+
+        const stats = document.createElement("div");
+        stats.className = "device-stats";
+        if (dev.last_battery_pct !== null && dev.last_battery_pct !== undefined) {
+          const bPill = document.createElement("span");
+          bPill.className = "stat-pill";
+          bPill.textContent = String(dev.last_battery_pct) + "%";
+          stats.appendChild(bPill);
+        }
+        if (dev.last_report_count !== null && dev.last_report_count !== undefined) {
+          const rPill = document.createElement("span");
+          rPill.className = "stat-pill";
+          rPill.textContent = String(dev.last_report_count) + (dev.last_report_count === 1 ? " report" : " reports");
+          stats.appendChild(rPill);
+        }
+        if (stats.childNodes.length) right.appendChild(stats);
+
+        const removeBtn = document.createElement("button");
+        removeBtn.type = "button";
+        const isConfirming = pendingRemoveId === dev.id;
+        removeBtn.className = isConfirming ? "btn danger-confirm xs" : "btn danger-ghost xs";
+        removeBtn.textContent = isConfirming ? "Confirm" : "Remove";
+        removeBtn.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          handleRemoveDeviceClick(dev.id, removeBtn);
+        });
+        right.appendChild(removeBtn);
+
+        card.appendChild(main);
+        card.appendChild(right);
+        list.appendChild(card);
+      });
+    }
+
+    async function handleRemoveDeviceClick(id, btn) {
+      if (pendingRemoveId !== id) {
+        clearPendingRemove();
+        pendingRemoveId = id;
+        renderDevices();
+        const detailBtn = document.getElementById("detail-remove-btn");
+        if (appView === "device" && activeDeviceId === id && detailBtn) {
+          detailBtn.className = "btn danger-confirm sm";
+          detailBtn.textContent = "Confirm Remove";
+        }
+        pendingRemoveTimer = setTimeout(() => {
+          clearPendingRemove();
+          renderDevices();
+          if (appView === "device" && detailBtn) {
+            detailBtn.className = "btn danger-ghost sm";
+            detailBtn.textContent = "Remove";
+          }
+        }, 3200);
+        return;
+      }
+
+      clearPendingRemove();
+      await withBusy(btn, async () => {
+        try {
+          const res = await invoke("remove_device", { id });
+          devices = Array.isArray(res) ? res : devices.filter((d) => d.id !== id);
+          if (activeDeviceId === id) {
+            activeDeviceId = null;
+            navTo("home");
+          } else {
+            renderDevices();
+          }
+        } catch (e) {
+          if (appView === "device") {
+            showBox("detail-status", "Could not remove device: " + e, "err");
+          }
+        }
+      });
+    }
+
+    async function removeCurrentDevice(btn) {
+      if (!activeDeviceId) return;
+      await handleRemoveDeviceClick(activeDeviceId, btn);
+    }
+
+    function openDeviceDetail(id) {
+      const dev = devices.find((d) => d.id === id);
+      if (!dev) return;
+      activeDeviceId = id;
+      clearPendingRemove();
+
+      document.getElementById("detail-emoji").textContent = dev.emoji || "📖";
+      document.getElementById("detail-name").textContent = dev.name || "Kindle";
+      const badge = document.getElementById("detail-mode-badge");
+      badge.textContent = modeLabel(dev.mode);
+      badge.className = dev.mode === "bs" ? "badge accent" : "badge muted";
+      document.getElementById("detail-host").textContent = dev.host || "No host";
+      document.getElementById("detail-paired").textContent = dev.paired_at_unix
+        ? "Paired " + formatDateShort(dev.paired_at_unix)
+        : "Paired date unknown";
+
+      const detailRemove = document.getElementById("detail-remove-btn");
+      if (detailRemove) {
+        detailRemove.className = "btn danger-ghost sm";
+        detailRemove.textContent = "Remove";
+      }
+
+      const applePrompt = document.getElementById("detail-apple-prompt");
+      applePrompt.classList.toggle("hidden", !(dev.mode === "bs" && !isSignedIn(appleSessionState)));
+
+      clearBox("detail-status");
+      document.getElementById("detail-note").classList.add("hidden");
+      document.getElementById("detail-note-text").textContent = "";
+
+      setMetricTiles(dev.last_battery_pct, dev._cached_report_count ?? null, dev.last_report_at_unix ?? null);
+      applyRangeBoundsAndPreset(activePresetHours || 168);
+
+      navTo("device");
+    }
+
+    function setMetricTiles(batteryPct, reportCount, lastSeenUnix) {
+      const bEl = document.getElementById("metric-battery");
+      const rEl = document.getElementById("metric-reports");
+      const lEl = document.getElementById("metric-last-seen");
+      const lSub = document.getElementById("metric-last-seen-sub");
+
+      bEl.textContent = batteryPct !== null && batteryPct !== undefined ? batteryPct + "%" : "—";
+      rEl.textContent = reportCount !== null && reportCount !== undefined ? String(reportCount) : "—";
+      if (lastSeenUnix) {
+        lEl.textContent = formatRelativeOrDate(lastSeenUnix);
+        lSub.textContent = new Date(lastSeenUnix * 1000).toLocaleString(undefined, {
+          month: "short", day: "numeric", hour: "2-digit", minute: "2-digit",
+        });
+      } else {
+        lEl.textContent = "—";
+        lSub.textContent = "Most recent report";
+      }
+    }
+
+    function applyRangeBoundsAndPreset(hours) {
+      activePresetHours = hours;
+      const nowUnix = Math.floor(Date.now() / 1000);
+      const minUnix = nowUnix - SEVEN_DAYS_SEC;
+      const startUnix = Math.max(minUnix, nowUnix - hours * 3600);
+
+      const startInput = document.getElementById("status-start");
+      const endInput = document.getElementById("status-end");
+      const minStr = toDatetimeLocalValue(minUnix);
+      const maxStr = toDatetimeLocalValue(nowUnix);
+      startInput.min = minStr;
+      startInput.max = maxStr;
+      endInput.min = minStr;
+      endInput.max = maxStr;
+      startInput.value = toDatetimeLocalValue(startUnix);
+      endInput.value = maxStr;
+
+      document.getElementById("preset-24h").classList.toggle("active", hours === 24);
+      document.getElementById("preset-3d").classList.toggle("active", hours === 72);
+      document.getElementById("preset-7d").classList.toggle("active", hours === 168);
+    }
+
+    function clampStatusRangeInputs() {
+      const nowUnix = Math.floor(Date.now() / 1000);
+      const minUnix = nowUnix - SEVEN_DAYS_SEC;
+      const startInput = document.getElementById("status-start");
+      const endInput = document.getElementById("status-end");
+      startInput.min = toDatetimeLocalValue(minUnix);
+      startInput.max = toDatetimeLocalValue(nowUnix);
+      endInput.min = toDatetimeLocalValue(minUnix);
+      endInput.max = toDatetimeLocalValue(nowUnix);
+
+      let s = parseDatetimeLocalToUnix(startInput.value);
+      let e = parseDatetimeLocalToUnix(endInput.value);
+      if (s === null) s = minUnix;
+      if (e === null) e = nowUnix;
+      s = Math.min(Math.max(s, minUnix), nowUnix);
+      e = Math.min(Math.max(e, minUnix), nowUnix);
+      if (s > e) s = e;
+
+      startInput.value = toDatetimeLocalValue(s);
+      endInput.value = toDatetimeLocalValue(e);
+      return { startUnix: s, endUnix: e };
+    }
+
+    function setStatusPreset(hours) {
+      applyRangeBoundsAndPreset(hours);
+    }
+
+    async function refreshDeviceStatus(btn) {
+      if (!activeDeviceId) return;
+      const dev = devices.find((d) => d.id === activeDeviceId);
+      if (!dev) return;
+      const { startUnix, endUnix } = clampStatusRangeInputs();
+
+      clearBox("detail-status");
+      const noteEl = document.getElementById("detail-note");
+      const noteText = document.getElementById("detail-note-text");
+      noteEl.classList.add("hidden");
+
+      await withBusy(btn, async () => {
+        try {
+          const res = await invoke("fetch_device_status", {
+            deviceId: dev.id,
+            startUnix,
+            endUnix,
+          });
+          const batteryPct = res && res.battery_pct !== undefined ? res.battery_pct : null;
+          const reportCount = res && res.report_count !== undefined ? res.report_count : null;
+          const lastSeenUnix = res && res.last_seen_unix !== undefined ? res.last_seen_unix : null;
+
+          setMetricTiles(batteryPct, reportCount, lastSeenUnix);
+
+          // Update cached values locally so Home reflects them immediately
+          dev.last_battery_pct = batteryPct;
+          dev._cached_report_count = reportCount;
+          dev.last_report_at_unix = lastSeenUnix;
+          renderDevices();
+
+          if (res && res.note) {
+            noteText.textContent = String(res.note);
+            noteEl.classList.remove("hidden");
+          }
+
+          const applePrompt = document.getElementById("detail-apple-prompt");
+          applePrompt.classList.toggle("hidden", !(dev.mode === "bs" && !isSignedIn(appleSessionState)));
+        } catch (e) {
+          showBox("detail-status", "Status refresh failed: " + e, "err");
+        }
+      });
+    }
+
+    // ── Artifact Confirm Row ────────────────────────────────────────────────
     function showConfirmRow(path, label) {
       lastArtifactPath = path || "";
       lastArtifactLabel = label || path || "";
@@ -1298,6 +2511,7 @@
       });
     }
 
+    // ── Pairing Progress & LAN Scan ─────────────────────────────────────────
     function resetPairProgress() {
       if (pairStageTimer) {
         clearTimeout(pairStageTimer);
@@ -1399,40 +2613,11 @@
       showBox("kindle-status", text, kind);
     }
 
-    function closeApp() {
-      invoke("close_app");
-    }
-
-    function isSignedIn(state) {
-      return state === "logged_in" || state === "authenticated";
-    }
-
-    function friendlySessionLabel(state) {
-      if (state === "logged_in") return "Signed in";
-      if (state === "authenticated") return "Authenticated";
-      if (state === "require_2fa") return "Needs 2FA";
-      if (state === "logged_out") return "Signed out";
-      if (state === "unavailable") return "Unavailable";
-      return state || "Unknown";
-    }
-
-    async function withBusy(btn, fn) {
-      if (!btn) return await fn();
-      const orig = btn.textContent;
-      btn.disabled = true;
-      btn.textContent = "Working…";
-      try {
-        return await fn();
-      } finally {
-        btn.disabled = false;
-        btn.textContent = orig;
-      }
-    }
-
+    // ── Wizard Logic (Add Device) ───────────────────────────────────────────
     function updateReadyChecklist() {
       const li = document.getElementById("final-upload-status");
       if (credentialUploaded) {
-        li.textContent = "1. ✓ Key uploaded to Kindle";
+        li.textContent = "1. ✓ Key uploaded to Kindle & saved to Home";
         li.classList.add("done");
       } else {
         li.textContent = "1. Return to Step 3 to upload your key";
@@ -1441,7 +2626,7 @@
       const modeEl = document.getElementById("summary-mode");
       const kindleEl = document.getElementById("summary-kindle");
       const keyEl = document.getElementById("summary-key");
-      if (modeEl) modeEl.textContent = mode === "oh" ? "OpenHaystack" : "Apple Find My";
+      if (modeEl) modeEl.textContent = modeLabel(mode);
       if (kindleEl) {
         const hostVal = pairedHost || val("host").trim();
         kindleEl.textContent = credentialUploaded && hostVal ? hostVal : hostVal ? hostVal + " (pending)" : "Not paired";
@@ -1468,13 +2653,7 @@
 
     function focusFirstEmptyInput(step) {
       let target = null;
-      if (step === 2 && mode === "bs") {
-        const email = document.getElementById("apple-email");
-        const panel = document.getElementById("apple-session-panel");
-        if (email && panel && !panel.classList.contains("hidden") && !email.value.trim()) {
-          target = email;
-        }
-      } else if (step === 3) {
+      if (step === 3) {
         const host = document.getElementById("host");
         const pin = document.getElementById("pairPin");
         if (host && !host.value.trim()) target = host;
@@ -1502,39 +2681,67 @@
         if (isCurrent) pill.setAttribute("aria-current", "step");
         else pill.removeAttribute("aria-current");
       }
+      if (n === 2 && mode === "bs") {
+        syncModeUI();
+        if (isSignedIn(appleSessionState)) quietAutoLoadRecoveryDevices();
+      }
       if (n === 4) updateReadyChecklist();
       focusFirstEmptyInput(n);
     }
 
-    function clearBox(id) {
-      const el = document.getElementById(id);
-      const wrap = document.getElementById(id + "-wrap");
-      el.textContent = "";
-      el.className = "status-box";
-      if (wrap) wrap.classList.add("hidden");
-    }
+    function syncModeUI() {
+      const signedIn = isSignedIn(appleSessionState);
 
-    function showBox(id, text, kind) {
-      const el = document.getElementById(id);
-      const wrap = document.getElementById(id + "-wrap");
-      el.textContent = text;
-      el.className = "status-box " + (kind || "");
-      if (wrap) wrap.classList.remove("hidden");
-    }
-
-    async function copyStatus(id, btn) {
-      const text = document.getElementById(id).textContent || "";
-      if (!text) return;
-      try {
-        await navigator.clipboard.writeText(text);
-        const orig = btn.textContent;
-        btn.textContent = "Copied!";
-        setTimeout(() => { btn.textContent = orig; }, 1400);
-      } catch (e) {
-        const orig = btn.textContent;
-        btn.textContent = "Failed";
-        setTimeout(() => { btn.textContent = orig; }, 1400);
+      const bsSigninNote = document.getElementById("mode-bs-signin-note");
+      const bsUnavailNote = document.getElementById("mode-bs-unavailable-note");
+      if (bsSigninNote) {
+        bsSigninNote.classList.toggle("hidden", !(mode === "bs" && appleBackendEnabled && !signedIn));
       }
+      if (bsUnavailNote) {
+        bsUnavailNote.classList.toggle("hidden", !(mode === "bs" && !appleBackendEnabled));
+      }
+
+      const modeBsBadge = document.getElementById("mode-bs-feature-badge");
+      if (modeBsBadge) {
+        modeBsBadge.textContent = appleBackendEnabled ? "" : "Unavailable";
+        modeBsBadge.className = appleBackendEnabled ? "badge hidden" : "badge warn";
+      }
+
+      const featBadge = document.getElementById("apple-feature-badge");
+      if (featBadge) {
+        featBadge.textContent = appleBackendEnabled ? "" : "Unavailable";
+        featBadge.className = appleBackendEnabled ? "badge hidden" : "badge warn";
+      }
+
+      const dot = document.getElementById("bs-account-dot");
+      const txt = document.getElementById("bs-account-text");
+      if (dot && txt) {
+        if (signedIn) {
+          dot.className = "status-dot ok";
+          txt.innerHTML = appleEmail
+            ? "Signed in as <b class=\"mono\">" + escapeHtml(appleEmail) + "</b>"
+            : "Signed in to <b>Apple Find My</b>";
+        } else {
+          dot.className = "status-dot warn";
+          txt.textContent = appleBackendEnabled
+            ? "Not signed in to Apple Find My"
+            : "Apple Find My sign-in unavailable in this build";
+        }
+      }
+
+      const createSurface = document.getElementById("bs-create-surface");
+      if (createSurface) {
+        createSurface.classList.toggle("hidden", !appleBackendEnabled);
+      }
+    }
+
+    function escapeHtml(s) {
+      return String(s || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
     }
 
     function selectMode(m) {
@@ -1550,7 +2757,7 @@
       updateReadyChecklist();
       clearBox("key-status");
       clearConfirmRow();
-      if (m === "bs") checkAppleBackend();
+      syncModeUI();
     }
 
     function resetWizard() {
@@ -1571,8 +2778,9 @@
       goStep(1);
     }
 
+    // ── Keys & Seed Generation ──────────────────────────────────────────────
     async function genKeys(btn) {
-      const outDir = val("keyOut").trim() || ".";
+      const outDir = val("keyOut").trim() || defaultDataDir || ".";
       await withBusy(btn, async () => {
         clearConfirmRow();
         showBox("key-status", "Generating tracking keys…");
@@ -1580,7 +2788,7 @@
           const res = await invoke("generate_keys", { outDir });
           const text = String(res || "");
           showBox("key-status", text, "ok");
-          const keyFile = outDir.replace(/\/$/, "") + "/haystack.key";
+          const keyFile = joinPath(outDir, "haystack.key");
           const macMatch = text.match(/BLE MAC:\s*([0-9A-Fa-f:]+)/);
           lastKeyFingerprint = macMatch ? macMatch[1] : "";
           showConfirmRow(keyFile, lastKeyFingerprint ? "haystack.key · " + lastKeyFingerprint : keyFile);
@@ -1592,7 +2800,7 @@
 
     async function exportSeed(btn) {
       const trackerPath = val("trackerPath").trim();
-      const outPath = val("seedOut").trim() || "findmy_seed.txt";
+      const outPath = val("seedOut").trim() || joinPath(defaultDataDir, "findmy_seed.txt");
       if (!trackerPath) {
         showBox("key-status", "Enter a tracker backup file path.", "err");
         return;
@@ -1611,6 +2819,7 @@
       });
     }
 
+    // ── Apple 2FA Modal ─────────────────────────────────────────────────────
     function getOtpBoxes() {
       return Array.from(document.querySelectorAll("#otp-boxes .otp-box"));
     }
@@ -1646,9 +2855,66 @@
       if (modal) modal.classList.add("hidden");
     }
 
-    function syncAppleButtons() {
+    function selected2faMethod() {
+      const idx = document.getElementById("apple-2fa-method").value;
+      if (idx === "" || !apple2faMethods[Number(idx)]) return null;
+      return apple2faMethods[Number(idx)];
+    }
+
+    // ── Apple Session & Settings Sync ───────────────────────────────────────
+    function applySessionInfo(info) {
+      if (!info || typeof info !== "object") return;
+      if ("state" in info && info.state) appleSessionState = String(info.state);
+      if ("email" in info) appleEmail = info.email ? String(info.email) : "";
+      if ("machine_serial" in info) appleMachineSerial = info.machine_serial ? String(info.machine_serial) : "";
+      if ("saved_state_present" in info) appleSavedStatePresent = Boolean(info.saved_state_present);
+      syncSettingsUI();
+      syncModeUI();
+      if (appView === "home") renderDevices();
+      if (appView === "device" && activeDeviceId) {
+        const dev = devices.find((d) => d.id === activeDeviceId);
+        const prompt = document.getElementById("detail-apple-prompt");
+        if (dev && prompt) prompt.classList.toggle("hidden", !(dev.mode === "bs" && !isSignedIn(appleSessionState)));
+      }
+    }
+
+    function syncSettingsUI() {
       const signedIn = isSignedIn(appleSessionState);
       const needs2fa = appleSessionState === "require_2fa";
+
+      const dot = document.getElementById("nav-settings-dot");
+      if (dot) {
+        if (!appleBackendEnabled) {
+          dot.className = "status-dot hidden";
+        } else if (signedIn) {
+          dot.className = "status-dot ok";
+        } else {
+          dot.className = "status-dot warn";
+        }
+      }
+
+      const badge = document.getElementById("apple-session-badge");
+      if (badge) {
+        badge.textContent = signedIn && appleEmail
+          ? "Signed in · " + truncateMiddle(appleEmail, 24)
+          : friendlySessionLabel(appleSessionState);
+        badge.className = signedIn
+          ? "badge"
+          : needs2fa
+          ? "badge warn"
+          : "badge muted";
+      }
+
+      const serialEl = document.getElementById("apple-machine-serial");
+      if (serialEl) {
+        serialEl.textContent = appleMachineSerial || "FINDKINDLExx";
+      }
+
+      const emailInput = document.getElementById("apple-email");
+      if (emailInput && !emailInput.value && appleEmail) {
+        emailInput.value = appleEmail;
+      }
+
       const loginBtn = document.getElementById("btn-apple-login");
       const prepBtn = document.getElementById("btn-apple-prepare");
       const open2faBtn = document.getElementById("btn-apple-open-2fa");
@@ -1663,102 +2929,86 @@
       if (refreshBtn) refreshBtn.classList.toggle("hidden", !signedIn);
       if (saveBtn) saveBtn.classList.toggle("hidden", !signedIn);
       if (logoutBtn) logoutBtn.classList.toggle("hidden", !signedIn);
-    }
 
-    function setAppleSessionBadge(state) {
-      appleSessionState = state || "logged_out";
-      const badge = document.getElementById("apple-session-badge");
-      badge.textContent = friendlySessionLabel(state);
-      badge.className = isSignedIn(state)
-        ? "badge"
-        : state === "require_2fa"
-        ? "badge warn"
-        : "badge muted";
-      syncAppleButtons();
-    }
+      const returnBar = document.getElementById("settings-return-bar");
+      if (returnBar) {
+        returnBar.classList.toggle("hidden", !(returnToAddDevice && signedIn));
+      }
 
-    async function checkAppleBackend(btn) {
-      const msgEl = document.getElementById("apple-backend-msg");
-      const featBadge = document.getElementById("apple-feature-badge");
       const panel = document.getElementById("apple-session-panel");
-      await withBusy(btn, async () => {
-        try {
-          const raw = await invoke("apple_backend_status");
-          let enabled = false;
-          let message = "";
-          if (raw && typeof raw === "object" && "enabled" in raw) {
-            enabled = Boolean(raw.enabled);
-            message = String(raw.message || "");
-          } else {
-            message = String(raw || "");
-            enabled = message.toLowerCase().includes("compiled in");
+      const unavailPanel = document.getElementById("settings-apple-unavailable");
+      const settingsBadge = document.getElementById("settings-apple-badge");
+      if (panel) panel.classList.toggle("hidden", !appleBackendEnabled);
+      if (unavailPanel) unavailPanel.classList.toggle("hidden", appleBackendEnabled);
+      if (settingsBadge) {
+        settingsBadge.textContent = appleBackendEnabled ? "" : "Unavailable";
+        settingsBadge.className = appleBackendEnabled ? "badge hidden" : "badge warn";
+      }
+    }
+
+    function maybeReturnToAddDeviceAfterSignIn() {
+      if (returnToAddDevice && isSignedIn(appleSessionState)) {
+        syncSettingsUI();
+        setTimeout(() => {
+          if (returnToAddDevice && isSignedIn(appleSessionState)) {
+            returnToAddDeviceStep2();
           }
-          msgEl.textContent = message || (enabled ? "Sign in with your Apple ID to connect your Kindle." : "Apple Find My sign-in is not available in this build.");
-          featBadge.textContent = enabled ? "" : "Unavailable";
-          featBadge.className = enabled ? "badge hidden" : "badge warn";
-          panel.classList.toggle("hidden", !enabled);
-          if (enabled) {
-            await appleCheckLocalSetup();
-            await appleRefreshState(true);
+        }, 420);
+      }
+    }
+
+    async function fetchAppleSessionInfo() {
+      try {
+        const info = await invoke("apple_session_info");
+        applySessionInfo(info);
+        return info;
+      } catch (e) {
+        return null;
+      }
+    }
+
+    async function checkAppleBackend() {
+      const msgEl = document.getElementById("apple-backend-msg");
+      const unavailMsg = document.getElementById("settings-apple-unavailable-msg");
+      const modeUnavailMsg = document.getElementById("mode-bs-unavailable-msg");
+      try {
+        const raw = await invoke("apple_backend_status");
+        let enabled = false;
+        let message = "";
+        if (raw && typeof raw === "object" && "enabled" in raw) {
+          enabled = Boolean(raw.enabled);
+          message = String(raw.message || "");
+        } else {
+          message = String(raw || "");
+          enabled = message.toLowerCase().includes("compiled in");
+        }
+        appleBackendEnabled = enabled;
+        if (msgEl) {
+          msgEl.textContent = enabled
+            ? "Manage your Apple Find My sign-in and local setup."
+            : (message || "Apple Find My sign-in is not available in this build.");
+        }
+        if (unavailMsg && message) unavailMsg.textContent = message;
+        if (modeUnavailMsg && message) modeUnavailMsg.textContent = message;
+
+        if (enabled) {
+          await appleCheckLocalSetup();
+          const info = await fetchAppleSessionInfo();
+          if (info && !isSignedIn(info.state) && info.saved_state_present) {
+            try {
+              const restored = await invoke("apple_restore_session");
+              applySessionInfo(restored);
+            } catch (_) {
+              // Silent fallback if saved session is expired or unreadable
+            }
           }
-        } catch (e) {
-          msgEl.textContent = "Availability check failed: " + e;
-          featBadge.textContent = "Unavailable";
-          featBadge.className = "badge err";
-          panel.classList.add("hidden");
         }
-      });
-    }
-
-    async function appleRefreshState(silent, btn) {
-      await withBusy(btn, async () => {
-        try {
-          const state = await invoke("apple_session_state");
-          setAppleSessionBadge(state);
-          if (!silent) {
-            showBox("key-status", "Apple session: " + friendlySessionLabel(state), isSignedIn(state) ? "ok" : "");
-          }
-        } catch (e) {
-          setAppleSessionBadge("unavailable");
-          if (!silent) showBox("key-status", "Session check failed: " + e, "err");
-        }
-      });
-    }
-
-    async function appleLogout(btn) {
-      await withBusy(btn, async () => {
-        try {
-          const res = await invoke("apple_logout");
-          apple2faMethods = [];
-          document.getElementById("apple-2fa-method").innerHTML = '<option value="">Load methods first…</option>';
-          clearOtpBoxes();
-          set2faModalMsg("", "");
-          close2faModal();
-          document.getElementById("apple-email").value = "";
-          document.getElementById("apple-password").value = "";
-          setAppleSessionBadge("logged_out");
-          showBox("key-status", res, "ok");
-        } catch (e) {
-          showBox("key-status", "Log out failed: " + e, "err");
-        }
-      });
-    }
-
-    async function appleSaveState(btn) {
-      await withBusy(btn, async () => {
-        try {
-          const res = await invoke("apple_save_state");
-          showBox("key-status", "Session saved: " + res, "ok");
-        } catch (e) {
-          showBox("key-status", "Save session failed: " + e, "err");
-        }
-      });
-    }
-
-    function selected2faMethod() {
-      const idx = document.getElementById("apple-2fa-method").value;
-      if (idx === "" || !apple2faMethods[Number(idx)]) return null;
-      return apple2faMethods[Number(idx)];
+      } catch (e) {
+        appleBackendEnabled = false;
+        if (msgEl) msgEl.textContent = "Availability check failed: " + e;
+      }
+      syncSettingsUI();
+      syncModeUI();
     }
 
     async function appleCheckLocalSetup() {
@@ -1771,25 +3021,77 @@
         el.textContent = ready
           ? "Local sign-in files are ready. You can sign in below."
           : "First-time setup needed — click Prepare Apple Find My below.";
-        syncAppleButtons();
+        syncSettingsUI();
       } catch (e) {
         el.textContent = "Local setup status unavailable.";
       }
+    }
+
+    async function appleRefreshState(silent, btn) {
+      await withBusy(btn, async () => {
+        try {
+          const info = await invoke("apple_session_info");
+          applySessionInfo(info);
+          if (!silent) {
+            showBox("settings-status", "Apple session: " + friendlySessionLabel(appleSessionState), isSignedIn(appleSessionState) ? "ok" : "");
+          }
+        } catch (e) {
+          appleSessionState = "unavailable";
+          syncSettingsUI();
+          if (!silent) showBox("settings-status", "Session check failed: " + e, "err");
+        }
+      });
+    }
+
+    async function appleLogout(btn) {
+      await withBusy(btn, async () => {
+        try {
+          const res = await invoke("apple_logout");
+          apple2faMethods = [];
+          recoveryAutoLoadedForSession = false;
+          document.getElementById("apple-2fa-method").innerHTML = '<option value="">Load methods first…</option>';
+          clearOtpBoxes();
+          set2faModalMsg("", "");
+          close2faModal();
+          document.getElementById("apple-email").value = "";
+          document.getElementById("apple-password").value = "";
+          appleEmail = "";
+          appleSessionState = "logged_out";
+          syncSettingsUI();
+          syncModeUI();
+          showBox("settings-status", res, "ok");
+        } catch (e) {
+          showBox("settings-status", "Log out failed: " + e, "err");
+        }
+      });
+    }
+
+    async function appleSaveState(btn) {
+      await withBusy(btn, async () => {
+        try {
+          const res = await invoke("apple_save_state");
+          showBox("settings-status", "Session saved: " + res, "ok");
+          await fetchAppleSessionInfo();
+        } catch (e) {
+          showBox("settings-status", "Save session failed: " + e, "err");
+        }
+      });
     }
 
     async function applePrepareAll(btn) {
       const coreadiPath = val("apple-coreadi").trim() || null;
       const machinePath = val("apple-machine").trim() || null;
       await withBusy(btn, async () => {
-        showBox("key-status", "Step 1/2: Downloading Apple sign-in helper…");
+        showBox("settings-status", "Step 1/2: Downloading Apple sign-in helper…");
         try {
           const fetchMsg = await invoke("apple_fetch_coreadi", { coreadiPath });
-          showBox("key-status", fetchMsg + "\nStep 2/2: Completing device setup with Apple…");
+          showBox("settings-status", fetchMsg + "\nStep 2/2: Completing device setup with Apple…");
           const provMsg = await invoke("apple_provision_machine", { coreadiPath, machinePath });
-          showBox("key-status", fetchMsg + "\n" + provMsg, "ok");
+          showBox("settings-status", fetchMsg + "\n" + provMsg, "ok");
           await appleCheckLocalSetup();
+          await fetchAppleSessionInfo();
         } catch (e) {
-          showBox("key-status", "Apple setup failed: " + e, "err");
+          showBox("settings-status", "Apple setup failed: " + e, "err");
         }
       });
     }
@@ -1800,11 +3102,11 @@
       const username = val("apple-email").trim();
       const password = val("apple-password");
       if (!username || !password) {
-        showBox("key-status", "Enter your Apple ID email and password.", "err");
+        showBox("settings-status", "Enter your Apple ID email and password.", "err");
         return;
       }
       await withBusy(btn, async () => {
-        showBox("key-status", "Signing in to Apple…");
+        showBox("settings-status", "Signing in to Apple…");
         try {
           const res = await invoke("apple_login", {
             coreadiPath,
@@ -1829,14 +3131,16 @@
             clearOtpBoxes();
             set2faModalMsg("Choose a method and enter the 6-digit code.", "");
             open2faModal();
-            showBox("key-status", "Two-factor verification required. Enter your 6-digit code in the popup.", "ok");
+            showBox("settings-status", "Two-factor verification required. Enter your 6-digit code in the popup.", "ok");
+            await fetchAppleSessionInfo();
           } else {
-            showBox("key-status", "Signed in successfully.", "ok");
+            showBox("settings-status", "Signed in successfully.", "ok");
+            await fetchAppleSessionInfo();
+            maybeReturnToAddDeviceAfterSignIn();
           }
-          await appleRefreshState(true);
         } catch (e) {
           document.getElementById("apple-password").value = "";
-          showBox("key-status", "Sign in failed: " + e, "err");
+          showBox("settings-status", "Sign in failed: " + e, "err");
         }
       });
     }
@@ -1845,37 +3149,12 @@
       const name = val("apple-tracker-name").trim() || "Kindle";
       const emoji = val("apple-tracker-emoji").trim() || "📖";
       await withBusy(btn, async () => {
-        showBox("key-status", "Checking Find My readiness for " + emoji + " " + name + "…");
+        showBox("settings-status", "Checking Find My readiness for " + emoji + " " + name + "…");
         try {
           const res = await invoke("apple_beacon_register", { name, emoji });
-          showBox("key-status", res, "ok");
+          showBox("settings-status", res, "ok");
         } catch (e) {
-          showBox("key-status", "Readiness check failed: " + e, "err");
-        }
-      });
-    }
-
-    async function appleLoad2faMethods(btn) {
-      const sel = document.getElementById("apple-2fa-method");
-      await withBusy(btn, async () => {
-        try {
-          const methods = await invoke("apple_2fa_methods");
-          apple2faMethods = Array.isArray(methods) ? methods : [];
-          sel.innerHTML = "";
-          if (apple2faMethods.length === 0) {
-            sel.innerHTML = '<option value="">No 2FA methods returned</option>';
-            showBox("key-status", "No 2FA methods available.");
-            return;
-          }
-          apple2faMethods.forEach((m, i) => {
-            const opt = document.createElement("option");
-            opt.value = String(i);
-            opt.textContent = m.kind === "sms" ? "SMS: " + m.display : m.display;
-            sel.appendChild(opt);
-          });
-          showBox("key-status", "Loaded " + apple2faMethods.length + " 2FA method(s).", "ok");
-        } catch (e) {
-          showBox("key-status", "Load 2FA methods failed: " + e, "err");
+          showBox("settings-status", "Readiness check failed: " + e, "err");
         }
       });
     }
@@ -1901,24 +3180,89 @@
       });
     }
 
+    async function appleSubmit2faCode(btn) {
+      const m = selected2faMethod();
+      const code = getOtpCode();
+      if (!m) {
+        set2faModalMsg("Select a 2FA method first.", "err");
+        return;
+      }
+      if (!/^\d{6}$/.test(code)) {
+        set2faModalMsg("Enter all 6 digits of your verification code.", "err");
+        return;
+      }
+      await withBusy(btn, async () => {
+        set2faModalMsg("Verifying…", "");
+        try {
+          const res = await invoke("apple_2fa_submit", {
+            kind: m.kind,
+            code,
+            phoneNumberId: m.phone_number_id ?? null,
+          });
+          close2faModal();
+          clearOtpBoxes();
+          set2faModalMsg("", "");
+          showBox("settings-status", "Signed in! 2FA result: " + (res && res.status ? res.status : "verified"), "ok");
+          await fetchAppleSessionInfo();
+          maybeReturnToAddDeviceAfterSignIn();
+        } catch (e) {
+          clearOtpBoxes();
+          set2faModalMsg("Verification failed: " + e, "err");
+          const boxes = getOtpBoxes();
+          if (boxes.length) boxes[0].focus();
+        }
+      });
+    }
+
+    async function quietAutoLoadRecoveryDevices() {
+      if (recoveryAutoLoadedForSession) return;
+      const sel = document.getElementById("apple-recovery-device");
+      const hint = document.getElementById("bs-recovery-hint");
+      if (!sel) return;
+      recoveryAutoLoadedForSession = true;
+      try {
+        const list = await invoke("apple_recovery_devices");
+        sel.innerHTML = "";
+        if (!Array.isArray(list) || list.length === 0) {
+          sel.innerHTML = '<option value="">No recoverable devices found</option>';
+          if (hint) hint.textContent = "No recoverable devices returned by Apple.";
+          return;
+        }
+        list.forEach((d) => {
+          const opt = document.createElement("option");
+          opt.value = String(d.index);
+          opt.textContent = d.label;
+          sel.appendChild(opt);
+        });
+        if (hint) hint.textContent = "Loaded " + list.length + " trusted device(s). Select one and enter its screen passcode.";
+      } catch (e) {
+        recoveryAutoLoadedForSession = false;
+        if (hint) hint.textContent = "Click Load Devices to fetch trusted recovery devices.";
+      }
+    }
+
     async function appleLoadRecoveryDevices(btn) {
       const sel = document.getElementById("apple-recovery-device");
+      const hint = document.getElementById("bs-recovery-hint");
       await withBusy(btn, async () => {
         try {
-          const devices = await invoke("apple_recovery_devices");
+          const list = await invoke("apple_recovery_devices");
           sel.innerHTML = "";
-          if (!Array.isArray(devices) || devices.length === 0) {
+          if (!Array.isArray(list) || list.length === 0) {
             sel.innerHTML = '<option value="">No recoverable devices found</option>';
             showBox("key-status", "No recoverable devices returned by Apple.", "err");
+            if (hint) hint.textContent = "";
             return;
           }
-          devices.forEach((d) => {
+          list.forEach((d) => {
             const opt = document.createElement("option");
             opt.value = String(d.index);
             opt.textContent = d.label;
             sel.appendChild(opt);
           });
-          showBox("key-status", "Loaded " + devices.length + " trusted device(s). Select one and enter its screen passcode.", "ok");
+          recoveryAutoLoadedForSession = true;
+          if (hint) hint.textContent = "";
+          showBox("key-status", "Loaded " + list.length + " trusted device(s). Select one and enter its screen passcode.", "ok");
         } catch (e) {
           showBox("key-status", "Could not load recovery devices: " + e, "err");
         }
@@ -1953,7 +3297,9 @@
           showBox("key-status", res, "ok");
           const match = String(res).match(/Seed saved:\s*(.+)/);
           if (match) {
-            showConfirmRow(match[1].trim(), "findmy_seed.txt · " + name);
+            const savedPath = match[1].trim();
+            document.getElementById("seedOut").value = savedPath;
+            showConfirmRow(savedPath, "findmy_seed.txt · " + name);
           }
         } catch (e) {
           document.getElementById("apple-recovery-passcode").value = "";
@@ -1962,39 +3308,7 @@
       });
     }
 
-    async function appleSubmit2faCode(btn) {
-      const m = selected2faMethod();
-      const code = getOtpCode();
-      if (!m) {
-        set2faModalMsg("Select a 2FA method first.", "err");
-        return;
-      }
-      if (!/^\d{6}$/.test(code)) {
-        set2faModalMsg("Enter all 6 digits of your verification code.", "err");
-        return;
-      }
-      await withBusy(btn, async () => {
-        set2faModalMsg("Verifying…", "");
-        try {
-          const res = await invoke("apple_2fa_submit", {
-            kind: m.kind,
-            code,
-            phoneNumberId: m.phone_number_id ?? null,
-          });
-          close2faModal();
-          clearOtpBoxes();
-          set2faModalMsg("", "");
-          showBox("key-status", "Signed in! 2FA result: " + (res && res.status ? res.status : "verified"), "ok");
-          await appleRefreshState(true);
-        } catch (e) {
-          clearOtpBoxes();
-          set2faModalMsg("Verification failed: " + e, "err");
-          const boxes = getOtpBoxes();
-          if (boxes.length) boxes[0].focus();
-        }
-      });
-    }
-
+    // ── Step 3: Upload & Persist Device ─────────────────────────────────────
     async function uploadCredential(btn) {
       const host = val("host").trim();
       const port = Number(val("port").trim() || "8787");
@@ -2013,8 +3327,16 @@
       }
       const kind = mode === "bs" ? "seed" : "key";
       const filePath = mode === "bs"
-        ? (val("seedOut").trim() || "findmy_seed.txt")
-        : ((val("keyOut").trim() || ".").replace(/\/$/, "") + "/haystack.key");
+        ? (val("seedOut").trim() || joinPath(defaultDataDir, "findmy_seed.txt"))
+        : joinPath(val("keyOut").trim() || defaultDataDir || ".", "haystack.key");
+
+      const deviceName = mode === "bs"
+        ? (val("apple-tracker-name").trim() || "Kindle")
+        : (val("oh-tracker-name").trim() || "Kindle");
+      const deviceEmoji = mode === "bs"
+        ? (val("apple-tracker-emoji").trim() || "📖")
+        : (val("oh-tracker-emoji").trim() || "📖");
+
       await withBusy(btn, async () => {
         setPairProgress("connect", "active");
         showPairLog("Connecting to " + host + ":" + port + " and sending " + kind + "…", "", false);
@@ -2025,7 +3347,30 @@
           setPairProgress("confirm", "done");
           credentialUploaded = true;
           pairedHost = host;
+
+          const device = {
+            id: generateDeviceId(),
+            name: deviceName,
+            emoji: deviceEmoji,
+            mode,
+            host,
+            key_fingerprint: lastKeyFingerprint || null,
+            seed_path: filePath,
+            paired_at_unix: Math.floor(Date.now() / 1000),
+            last_battery_pct: null,
+            last_report_at_unix: null,
+          };
+          try {
+            const saved = await invoke("save_device", { device });
+            if (Array.isArray(saved)) devices = saved;
+          } catch (saveErr) {
+            showPairLog(String(res) + "\n(Note: failed to save device locally: " + saveErr + ")", "ok", true);
+            updateReadyChecklist();
+            return;
+          }
+
           updateReadyChecklist();
+          renderDevices();
           showPairLog(res, "ok", false);
         } catch (e) {
           if (pairStageTimer) { clearTimeout(pairStageTimer); pairStageTimer = null; }
@@ -2035,7 +3380,22 @@
       });
     }
 
+    // ── CSP-Safe Action Map ─────────────────────────────────────────────────
     const ACTIONS = {
+      "navTo('home')": () => navTo("home"),
+      "navTo('add')": () => navTo("add"),
+      "navTo('settings')": () => navTo("settings"),
+      "startAddDevice()": () => startAddDevice(),
+      "openSettingsForSignIn()": () => openSettingsForSignIn(),
+      "goSettingsFromAddDevice()": () => goSettingsFromAddDevice(),
+      "returnToAddDeviceStep2()": () => returnToAddDeviceStep2(),
+      "backToDevices()": () => backToDevices(),
+      "finishToHome()": () => finishToHome(),
+      "removeCurrentDevice(this)": (b) => removeCurrentDevice(b),
+      "setStatusPreset(24)": () => setStatusPreset(24),
+      "setStatusPreset(72)": () => setStatusPreset(72),
+      "setStatusPreset(168)": () => setStatusPreset(168),
+      "refreshDeviceStatus(this)": (b) => refreshDeviceStatus(b),
       "goStep(1)": () => goStep(1),
       "goStep(2)": () => goStep(2),
       "goStep(3)": () => goStep(3),
@@ -2051,7 +3411,6 @@
       "appleRefreshState(false, this)": (b) => appleRefreshState(false, b),
       "appleSaveState(this)": (b) => appleSaveState(b),
       "appleLogout(this)": (b) => appleLogout(b),
-      "appleLoad2faMethods(this)": (b) => appleLoad2faMethods(b),
       "open2faModal()": () => open2faModal(),
       "close2faModal()": () => close2faModal(),
       "appleLoadRecoveryDevices(this)": (b) => appleLoadRecoveryDevices(b),
@@ -2061,9 +3420,10 @@
       "exportSeed(this)": (b) => exportSeed(b),
       "copyStatus('key-status', this)": (b) => copyStatus("key-status", b),
       "copyStatus('kindle-status', this)": (b) => copyStatus("kindle-status", b),
+      "copyStatus('settings-status', this)": (b) => copyStatus("settings-status", b),
+      "copyStatus('detail-status', this)": (b) => copyStatus("detail-status", b),
       "uploadCredential(this)": (b) => uploadCredential(b),
       "resetWizard()": () => resetWizard(),
-      "closeApp()": () => closeApp(),
     };
 
     document.addEventListener("click", (ev) => {
@@ -2073,6 +3433,9 @@
       if (fn) fn(btn);
     });
 
+    document.getElementById("status-start").addEventListener("change", clampStatusRangeInputs);
+    document.getElementById("status-end").addEventListener("change", clampStatusRangeInputs);
+
     document.addEventListener("keydown", (ev) => {
       const modal = document.getElementById("apple-2fa-modal");
       if (modal && !modal.classList.contains("hidden") && ev.key === "Escape") {
@@ -2081,7 +3444,10 @@
         return;
       }
       if ((ev.metaKey && ev.key === "[") || (ev.altKey && ev.key === "ArrowLeft")) {
-        if (currentStep > 1) {
+        if (appView === "device") {
+          ev.preventDefault();
+          backToDevices();
+        } else if (appView === "add" && currentStep > 1) {
           ev.preventDefault();
           goStep(currentStep - 1);
         }
@@ -2091,31 +3457,41 @@
       const el = ev.target;
       if (!el || el.tagName !== "INPUT") return;
 
-      if (currentStep === 2) {
-        if (el.id === "keyOut") {
+      if (el.classList.contains("otp-box")) {
+        if (/^\d{6}$/.test(getOtpCode())) {
           ev.preventDefault();
-          genKeys(document.querySelector('#keys-oh button[data-onclick="genKeys(this)"]'));
-        } else if (el.id === "apple-email" || el.id === "apple-password") {
-          if (val("apple-email").trim() && val("apple-password")) {
-            ev.preventDefault();
-            appleLogin(document.getElementById("btn-apple-login"));
-          }
-        } else if (el.classList.contains("otp-box")) {
-          if (/^\d{6}$/.test(getOtpCode())) {
-            ev.preventDefault();
-            appleSubmit2faCode(document.getElementById("btn-apple-2fa-submit"));
-          }
-        } else if (el.id === "trackerPath" || el.id === "seedOut") {
-          if (val("trackerPath").trim()) {
-            ev.preventDefault();
-            exportSeed(document.querySelector('button[data-onclick="exportSeed(this)"]'));
-          }
+          appleSubmit2faCode(document.getElementById("btn-apple-2fa-submit"));
         }
-      } else if (currentStep === 3) {
-        if (el.id === "host" || el.id === "pairPin" || el.id === "port") {
-          if (val("host").trim() && /^\d{6}$/.test(val("pairPin").trim())) {
-            ev.preventDefault();
-            uploadCredential(document.querySelector('button[data-onclick="uploadCredential(this)"]'));
+        return;
+      }
+
+      if (appView === "settings" && (el.id === "apple-email" || el.id === "apple-password")) {
+        if (val("apple-email").trim() && val("apple-password")) {
+          ev.preventDefault();
+          appleLogin(document.getElementById("btn-apple-login"));
+        }
+        return;
+      }
+
+      if (appView === "add") {
+        if (currentStep === 2) {
+          if (el.id === "keyOut" || el.id === "oh-tracker-name" || el.id === "oh-tracker-emoji") {
+            if (mode === "oh") {
+              ev.preventDefault();
+              genKeys(document.querySelector('#keys-oh button[data-onclick="genKeys(this)"]'));
+            }
+          } else if (el.id === "trackerPath" || el.id === "seedOut") {
+            if (val("trackerPath").trim()) {
+              ev.preventDefault();
+              exportSeed(document.querySelector('button[data-onclick="exportSeed(this)"]'));
+            }
+          }
+        } else if (currentStep === 3) {
+          if (el.id === "host" || el.id === "pairPin" || el.id === "port") {
+            if (val("host").trim() && /^\d{6}$/.test(val("pairPin").trim())) {
+              ev.preventDefault();
+              uploadCredential(document.querySelector('button[data-onclick="uploadCredential(this)"]'));
+            }
           }
         }
       }
@@ -2167,17 +3543,63 @@
       });
     })();
 
-    (function () {
+    // ── Startup Initialization & Synchronized Splash Cross-fade ───────────
+    async function initApp() {
+      const startMs = Date.now();
       const splash = document.getElementById("splash-overlay");
-      if (!splash) return;
-      const dismiss = () => {
-        if (splash.classList.contains("fade-out")) return;
-        splash.classList.add("fade-out");
-        setTimeout(() => splash.remove(), 340);
+      let dismissed = false;
+
+      const revealApp = () => {
+        if (dismissed) return;
+        dismissed = true;
+        document.body.classList.add("app-ready");
+        if (splash) {
+          splash.classList.add("fade-out");
+          setTimeout(() => splash.remove(), 400);
+        }
       };
-      splash.addEventListener("click", dismiss);
-      setTimeout(dismiss, 1100);
-    })();
+
+      if (splash) splash.addEventListener("click", revealApp);
+
+      // Hard cap so splash never hangs indefinitely
+      const capTimer = setTimeout(revealApp, 2200);
+
+      const loadDataDir = async () => {
+        try {
+          const dir = await invoke("default_data_dir_cmd");
+          if (dir && typeof dir === "string") {
+            defaultDataDir = dir;
+            const dataDirEl = document.getElementById("settings-data-dir");
+            if (dataDirEl) dataDirEl.textContent = dir;
+            const keyOut = document.getElementById("keyOut");
+            if (keyOut && (!keyOut.value.trim() || keyOut.value.trim() === ".")) {
+              keyOut.value = dir;
+            }
+            const seedOut = document.getElementById("seedOut");
+            if (seedOut && (!seedOut.value.trim() || seedOut.value.trim() === "findmy_seed.txt")) {
+              seedOut.value = joinPath(dir, "findmy_seed.txt");
+            }
+          }
+        } catch (_) {}
+      };
+
+      try {
+        await Promise.allSettled([
+          loadDataDir(),
+          checkAppleBackend(),
+          loadDevices(),
+        ]);
+      } finally {
+        const elapsed = Date.now() - startMs;
+        const remaining = Math.max(0, 1400 - elapsed);
+        setTimeout(() => {
+          clearTimeout(capTimer);
+          revealApp();
+        }, remaining);
+      }
+    }
+
+    initApp();
   </script>
 </body>
 </html>

@@ -1,11 +1,15 @@
 //! Tauri command bindings for native Rust `apple-core` session management.
 
+use crate::devices::{
+    load_devices_from_disk, save_devices_to_disk, write_private_file, DeviceStatusDto,
+};
 use findmykindle_core::apple::cloudkit::client::CloudKitClient;
 use findmykindle_core::apple::cloudkit::pcs::{unwrap_protection, ObjectSignature, ShareProtection};
 use findmykindle_core::apple::cloudkit::CloudKitApi;
 use findmykindle_core::apple::keychain::escrow::EscrowRecord;
 use findmykindle_core::apple::keychain::session::KeychainSession;
 use findmykindle_core::apple::login::{bundles, LoginResult, LoginState, SecondFactorMethod};
+use findmykindle_core::apple::reports::{AccessoryKeys, ReportClient};
 use findmykindle_core::apple::session::{zeroize_password, OpenFinderSession};
 use findmykindle_core::beacon_store::select_zone_signing_key;
 use findmykindle_core::cloudkit_save::{
@@ -19,13 +23,23 @@ use findmykindle_core::coreadi_anisette::{
 use findmykindle_core::coreadi_fetch::{ensure_coreadi, import_coreadi_from_file, DMG_URL};
 use findmykindle_core::seed;
 use serde::Serialize;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 #[derive(Default)]
 pub struct AppleState {
     pub session: Mutex<Option<Arc<OpenFinderSession>>>,
+    pub email: Mutex<Option<String>>,
     pub recovery_devices: Mutex<Vec<EscrowRecord>>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct AppleSessionInfoDto {
+    pub state: String,
+    pub email: Option<String>,
+    pub machine_serial: Option<String>,
+    pub saved_state_present: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -102,6 +116,130 @@ fn resolve_apple_paths(
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| dir.join("machine.json").display().to_string());
     (coreadi, machine)
+}
+
+fn session_json_path() -> PathBuf {
+    default_app_data_dir().join("session.json")
+}
+
+fn read_machine_serial() -> Option<String> {
+    let path = default_app_data_dir().join("machine.json");
+    let raw = std::fs::read_to_string(path).ok()?;
+    let val: serde_json::Value = serde_json::from_str(&raw).ok()?;
+    val.get("identity")
+        .and_then(|id| id.get("serial"))
+        .and_then(|s| s.as_str())
+        .map(|s| s.to_string())
+        .filter(|s| !s.is_empty())
+}
+
+fn login_state_str(s: LoginState) -> &'static str {
+    match s {
+        LoginState::LoggedOut => "logged_out",
+        LoginState::Require2fa => "require_2fa",
+        LoginState::Authenticated => "authenticated",
+        LoginState::LoggedIn => "logged_in",
+    }
+}
+
+async fn try_auto_save_session(session: &OpenFinderSession) {
+    if let Ok(blob) = session.save_state().await {
+        let _ = write_private_file(&session_json_path(), blob.as_bytes());
+    }
+}
+
+async fn build_session_info(state: &AppleState) -> Result<AppleSessionInfoDto, String> {
+    let session = state
+        .session
+        .lock()
+        .map_err(|_| "lock poisoned")?
+        .as_ref()
+        .cloned();
+    let email = state.email.lock().map_err(|_| "lock poisoned")?.clone();
+    let state_str = match session {
+        Some(s) => login_state_str(s.login_state().await).to_string(),
+        None => "logged_out".to_string(),
+    };
+    Ok(AppleSessionInfoDto {
+        state: state_str,
+        email,
+        machine_serial: read_machine_serial(),
+        saved_state_present: session_json_path().is_file(),
+    })
+}
+
+fn now_unix_secs() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
+}
+
+/// Convert Unix epoch seconds to an RFC3339 UTC timestamp string (Howard Hinnant algorithm).
+fn unix_to_rfc3339(secs: i64) -> String {
+    let days = secs.div_euclid(86_400);
+    let day_secs = secs.rem_euclid(86_400);
+    let hh = day_secs / 3600;
+    let mm = (day_secs % 3600) / 60;
+    let ss = day_secs % 60;
+
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = if m <= 2 { y + 1 } else { y };
+    format!("{year:04}-{m:02}-{d:02}T{hh:02}:{mm:02}:{ss:02}Z")
+}
+
+/// Parse `findmy_seed.txt` (`<paired_at_unix> <master_key_hex> <skn_hex>`).
+fn parse_seed_file(path: &Path) -> Result<(i64, String, String), String> {
+    let raw = std::fs::read_to_string(path)
+        .map_err(|e| format!("Failed to read seed file {}: {e}", path.display()))?;
+    let line = raw
+        .lines()
+        .map(str::trim)
+        .find(|l| !l.is_empty())
+        .ok_or_else(|| format!("Seed file {} is empty.", path.display()))?;
+    let mut parts = line.split_whitespace();
+    let paired_at_str = parts
+        .next()
+        .ok_or_else(|| "Seed file missing paired_at timestamp.".to_string())?;
+    let master_key_hex = parts
+        .next()
+        .ok_or_else(|| "Seed file missing master key hex.".to_string())?;
+    let skn_hex = parts
+        .next()
+        .ok_or_else(|| "Seed file missing skn hex.".to_string())?;
+
+    let paired_at_unix: i64 = paired_at_str
+        .parse()
+        .map_err(|_| format!("Invalid paired_at timestamp in seed file: {paired_at_str}"))?;
+    if master_key_hex.len() != 56 || !master_key_hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err("Invalid master key in seed file (expected 56 hex chars / 28 bytes).".into());
+    }
+    if skn_hex.len() != 64 || !skn_hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err("Invalid skn in seed file (expected 64 hex chars / 32 bytes).".into());
+    }
+    Ok((
+        paired_at_unix,
+        master_key_hex.to_ascii_lowercase(),
+        skn_hex.to_ascii_lowercase(),
+    ))
+}
+
+/// Inverse of firmware `battery_status_byte` (`findmykindle/src/haystack_beacon.c`).
+fn battery_pct_from_status(status: u8) -> u8 {
+    match (status >> 6) & 0x03 {
+        0 => 100, // Full (>= 60%)
+        1 => 45,  // Medium (30-59%)
+        2 => 20,  // Low (10-29%)
+        _ => 5,   // Critical (< 10%)
+    }
 }
 
 #[tauri::command]
@@ -197,8 +335,17 @@ pub async fn apple_login(
     zeroize_password(&mut pw);
     match res {
         Ok(login_res) => {
-            let mut guard = state.session.lock().map_err(|_| "lock poisoned")?;
-            *guard = Some(session);
+            if matches!(login_res, LoginResult::SignedIn) {
+                try_auto_save_session(&session).await;
+            }
+            {
+                let mut guard = state.session.lock().map_err(|_| "lock poisoned")?;
+                *guard = Some(session);
+            }
+            {
+                let mut email_guard = state.email.lock().map_err(|_| "lock poisoned")?;
+                *email_guard = Some(username);
+            }
             Ok(map_login_result(login_res))
         }
         Err(e) => Err(e.to_string()),
@@ -211,13 +358,51 @@ pub async fn apple_session_state(state: tauri::State<'_, AppleState>) -> Result<
         Some(s) => s,
         None => return Ok("logged_out".into()),
     };
-    let s = match session.login_state().await {
-        LoginState::LoggedOut => "logged_out",
-        LoginState::Require2fa => "require_2fa",
-        LoginState::Authenticated => "authenticated",
-        LoginState::LoggedIn => "logged_in",
+    Ok(login_state_str(session.login_state().await).into())
+}
+
+#[tauri::command]
+pub async fn apple_session_info(
+    state: tauri::State<'_, AppleState>,
+) -> Result<AppleSessionInfoDto, String> {
+    build_session_info(&state).await
+}
+
+#[tauri::command]
+pub async fn apple_restore_session(
+    state: tauri::State<'_, AppleState>,
+    coreadi_path: Option<String>,
+    machine_path: Option<String>,
+    timezone: Option<String>,
+    locale: Option<String>,
+) -> Result<AppleSessionInfoDto, String> {
+    let (coreadi, machine) = resolve_apple_paths(coreadi_path, machine_path);
+    let session_path = session_json_path();
+
+    if !Path::new(&coreadi).is_file() || !Path::new(&machine).is_file() || !session_path.is_file() {
+        return build_session_info(&state).await;
+    }
+
+    let saved_blob = match std::fs::read_to_string(&session_path) {
+        Ok(s) if !s.trim().is_empty() => s,
+        _ => return build_session_info(&state).await,
     };
-    Ok(s.into())
+
+    let (session, _anisette) = open_session_with_coreadi(
+        Path::new(&coreadi),
+        Path::new(&machine),
+        Some(&saved_blob),
+        timezone.as_deref().filter(|s| !s.is_empty()),
+        locale.as_deref().filter(|s| !s.is_empty()),
+    )
+    .map_err(|e| e.to_string())?;
+
+    if session.login_state().await != LoginState::LoggedOut {
+        let mut guard = state.session.lock().map_err(|_| "lock poisoned")?;
+        *guard = Some(session);
+    }
+
+    build_session_info(&state).await
 }
 
 #[tauri::command]
@@ -281,6 +466,9 @@ pub async fn apple_2fa_submit(
         }
         other => return Err(format!("Unsupported 2FA kind: {other}")),
     };
+    if matches!(res, LoginResult::SignedIn) {
+        try_auto_save_session(&session).await;
+    }
     Ok(map_login_result(res))
 }
 
@@ -304,42 +492,7 @@ pub async fn apple_beacon_register(
         .ok_or_else(|| "CloudKit container did not return a database_gateway_url.".to_string())?;
     let save_url = build_record_save_url(gateway);
 
-    // Fetch live BeaconStore baseline record IDs (read-only).
-    const MAX_SYNC_PAGES: usize = 50;
-    let mut baseline_ids: Vec<String> = Vec::new();
-    let mut token: Option<Vec<u8>> = None;
-    let mut pages = 0usize;
-    loop {
-        pages += 1;
-        if pages > MAX_SYNC_PAGES {
-            return Err(format!(
-                "BeaconStore sync exceeded max page limit ({MAX_SYNC_PAGES})."
-            ));
-        }
-        let page = ck
-            .record_sync("BeaconStore", token.clone(), None)
-            .await
-            .map_err(|e| e.to_string())?;
-        for change in &page.changes {
-            if let Some(id_name) = change
-                .identifier
-                .as_ref()
-                .and_then(|ri| ri.value.as_ref())
-                .and_then(|id| id.name.as_deref())
-            {
-                if !baseline_ids.iter().any(|existing| existing == id_name) {
-                    baseline_ids.push(id_name.to_string());
-                }
-            }
-        }
-        if page.complete() || page.continuation_token.is_none() {
-            break;
-        }
-        if page.continuation_token == token {
-            return Err("BeaconStore sync returned a repeating continuation token.".into());
-        }
-        token = page.continuation_token;
-    }
+    let baseline_ids = collect_beacon_store_ids(&ck).await?;
 
     Ok(format!(
         "BeaconStore preflight OK for \"{name}\" {emoji}\n\
@@ -591,6 +744,142 @@ pub async fn apple_beacon_register_live(
 }
 
 #[tauri::command]
+pub async fn fetch_device_status(
+    state: tauri::State<'_, AppleState>,
+    device_id: String,
+    start_unix: i64,
+    end_unix: i64,
+) -> Result<DeviceStatusDto, String> {
+    if start_unix >= end_unix {
+        return Err("start_unix must be less than end_unix.".into());
+    }
+    let now = now_unix_secs();
+    let min_allowed = now - 7 * 86_400;
+    let clamped_start = start_unix.max(min_allowed).min(now);
+    let clamped_end = end_unix.min(now).max(min_allowed);
+    if clamped_start >= clamped_end {
+        return Err("Requested time range is outside the available 7-day window.".into());
+    }
+
+    let devices = load_devices_from_disk()?;
+    let device = devices
+        .iter()
+        .find(|d| d.id == device_id)
+        .cloned()
+        .ok_or_else(|| format!("Device '{device_id}' not found."))?;
+
+    if device.mode != "bs" {
+        return Ok(DeviceStatusDto {
+            device_id: device.id,
+            source: "openhaystack".into(),
+            battery_pct: device.last_battery_pct,
+            report_count: 0,
+            last_seen_unix: device.last_report_at_unix,
+            note: Some(
+                "No built-in report source for OpenHaystack. Use OpenTagViewer or go-haystack."
+                    .into(),
+            ),
+        });
+    }
+
+    let session = match state.session.lock().map_err(|_| "lock poisoned")?.as_ref().cloned() {
+        Some(s) => s,
+        None => return Err("Sign in to Apple in Settings to fetch device status.".into()),
+    };
+    if session.login_state().await != LoginState::LoggedIn {
+        return Err("Sign in to Apple in Settings to fetch device status.".into());
+    }
+
+    let seed_path = match device.seed_path.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        Some(p) => PathBuf::from(p),
+        None => {
+            return Ok(DeviceStatusDto {
+                device_id: device.id,
+                source: "unavailable".into(),
+                battery_pct: device.last_battery_pct,
+                report_count: 0,
+                last_seen_unix: device.last_report_at_unix,
+                note: Some("No findmy_seed.txt path recorded for this device.".into()),
+            });
+        }
+    };
+
+    let (paired_at_unix, master_key_hex, skn_hex) = parse_seed_file(&seed_path)?;
+    let paired_iso = unix_to_rfc3339(paired_at_unix);
+    let zero_sks_hex = "00".repeat(32);
+    let accessory_json = serde_json::json!({
+        "type": "accessory",
+        "master_key": master_key_hex,
+        "skn": skn_hex,
+        "sks": zero_sks_hex,
+        "paired_at": paired_iso,
+        "name": device.name,
+        "model": null,
+        "identifier": device.id,
+        "alignment_date": paired_iso,
+        "alignment_index": 0,
+    })
+    .to_string();
+    let accessory = AccessoryKeys::from_json_str(&accessory_json).map_err(|e| e.to_string())?;
+
+    let client = ReportClient::new(session.account()).with_max_requests(Some(6));
+    let fetched = client
+        .fetch_location_history(&accessory, false)
+        .await
+        .map_err(|e| e.to_string())?;
+
+    // Extract only non-coordinate metadata (count, latest timestamp, battery status).
+    let mut report_count = 0usize;
+    let mut last_seen_unix: Option<i64> = None;
+    let mut battery_pct: Option<u8> = None;
+
+    for report in &fetched.reports {
+        let ts = report.observed_at.unix_timestamp();
+        if ts < clamped_start || ts > clamped_end {
+            continue;
+        }
+        report_count += 1;
+        if last_seen_unix.is_none_or(|prev| ts >= prev) {
+            last_seen_unix = Some(ts);
+            if let Some(status_str) = report.metadata.get("status") {
+                if let Ok(status_byte) = status_str.parse::<u8>() {
+                    battery_pct = Some(battery_pct_from_status(status_byte));
+                }
+            }
+        }
+    }
+
+    if last_seen_unix.is_some() {
+        if let Ok(mut list) = load_devices_from_disk() {
+            if let Some(rec) = list.iter_mut().find(|d| d.id == device.id) {
+                if battery_pct.is_some() {
+                    rec.last_battery_pct = battery_pct;
+                }
+                rec.last_report_at_unix = last_seen_unix;
+                let _ = save_devices_to_disk(&list);
+            }
+        }
+    }
+
+    let note = if fetched.empty_response && report_count == 0 {
+        Some("Apple returned an empty report response; try again later.".into())
+    } else if report_count == 0 {
+        Some("No reports found in the selected time window.".into())
+    } else {
+        None
+    };
+
+    Ok(DeviceStatusDto {
+        device_id: device.id,
+        source: "apple".into(),
+        battery_pct: battery_pct.or(device.last_battery_pct),
+        report_count,
+        last_seen_unix: last_seen_unix.or(device.last_report_at_unix),
+        note,
+    })
+}
+
+#[tauri::command]
 pub async fn apple_save_state(state: tauri::State<'_, AppleState>) -> Result<String, String> {
     let session = state.get_session()?;
     session.save_state().await.map_err(|e| e.to_string())
@@ -600,5 +889,9 @@ pub async fn apple_save_state(state: tauri::State<'_, AppleState>) -> Result<Str
 pub fn apple_logout(state: tauri::State<'_, AppleState>) -> Result<String, String> {
     let mut guard = state.session.lock().map_err(|_| "lock poisoned")?;
     *guard = None;
+    let mut email_guard = state.email.lock().map_err(|_| "lock poisoned")?;
+    *email_guard = None;
+    let mut rec_guard = state.recovery_devices.lock().map_err(|_| "lock poisoned")?;
+    rec_guard.clear();
     Ok("Cleared in-memory Apple session.".into())
 }
