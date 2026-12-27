@@ -1,5 +1,5 @@
 diff --git a/native/apple-core/src/login/messages.rs b/native/apple-core/src/login/messages.rs
-index 19e9858..2d45702 100644
+index 19e9858..55ce288 100644
 --- a/native/apple-core/src/login/messages.rs
 +++ b/native/apple-core/src/login/messages.rs
 @@ -41,12 +41,16 @@ pub fn gsa_body(parameters: &BTreeMap<String, Value>, cpd: &BTreeMap<String, Val
@@ -14,7 +14,7 @@ index 19e9858..2d45702 100644
          ("Accept".into(), "*/*".into()),
          ("User-Agent".into(), bundles::GSA_USER_AGENT.into()),
          ("X-MMe-Client-Info".into(), identity.client_info(bundles::AKD)),
-+        ("X-Apple-I-Client-Bundle-Id".into(), "com.apple.findmy".into()),
++        ("X-Apple-I-Client-Bundle-Id".into(), "com.kindle.findmy".into()),
 +        ("X-Apple-Client-App-Name".into(), "findmykindle".into()),
      ]
  }
