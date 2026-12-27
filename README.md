@@ -82,7 +82,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full diagram, burst/sle
 
 ### 1. Download or build the Kindle files
 
-Grab `findmykindle-kindle.zip` (plus the desktop app and `findmykindle-cli`) from [**Releases**](https://github.com/DroidThug/findmykindle/releases), or build from source:
+Grab `findmykindle-kindle.zip` and either the desktop app (recommended) or `findmykindle-cli` (headless terminal alternative) from [**Releases**](https://github.com/DroidThug/findmykindle/releases), or build from source:
 
 ```sh
 make
@@ -91,7 +91,7 @@ make
 Copy these onto your Kindle's USB storage:
 - `extensions/kindle_findmy/` (with the built `haystack_beacon` placed in `extensions/kindle_findmy/bin/`)
 - `scriptlets/findmykindle.sh` → `documents/findmykindle.sh`
-- Optional: `upstart/findmykindle.conf` → `/etc/upstart/` if you want it to start back up after a reboot
+- Recommended for reboot persistence: copy `upstart/findmykindle.conf` → `/etc/upstart/` over SSH / `kterm` (requires `mntroot rw` / `make install-upstart`, since `/etc/upstart/` is on the read-only rootfs and not accessible over USB)
 
 ### 2. Run the desktop app
 
