@@ -207,7 +207,7 @@ pub fn friendly_pair_error(err: &PairError) -> String {
                     .to_string()
             }
             ErrorKind::ConnectionReset | ErrorKind::UnexpectedEof => {
-                "The Kindle closed the connection unexpectedly. Restart the pairing server in KUAL and try again."
+                "The Kindle closed the connection unexpectedly. Double-check the 6-digit PIN or restart the pairing server and try again."
                     .to_string()
             }
             ErrorKind::NotFound => {
@@ -223,7 +223,7 @@ pub fn friendly_pair_error(err: &PairError) -> String {
             403 => "Incorrect 6-digit pairing PIN. Check the PIN shown on your Kindle.".to_string(),
             400 => "The Kindle rejected the payload size or request format.".to_string(),
             404 => "The Kindle pairing server did not recognize this pairing endpoint.".to_string(),
-            0 => "Received an invalid response from the Kindle pairing server. Make sure it is still running in KUAL and try again.".to_string(),
+            0 => "Received an invalid response from the Kindle pairing server. Double-check the 6-digit PIN, make sure the pairing server is still running, and try again.".to_string(),
             _ if !body.trim().is_empty() => {
                 format!("The Kindle rejected the pairing request (HTTP {status}): {}", body.trim())
             }

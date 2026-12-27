@@ -150,9 +150,12 @@ do_menu() {
                 ;;
             2)
                 echo ""
-                /bin/sh "$PAIR" || true
-                printf "\nPress Enter..."
-                read -r _ || true
+                if /bin/sh "$PAIR"; then
+                    exit 0
+                else
+                    printf "\nPress Enter..."
+                    read -r _ || true
+                fi
                 ;;
             3)
                 echo ""

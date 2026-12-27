@@ -1694,8 +1694,8 @@
             enabled = message.toLowerCase().includes("compiled in");
           }
           msgEl.textContent = message || (enabled ? "Sign in with your Apple ID to connect your Kindle." : "Apple Find My sign-in is not available in this build.");
-          featBadge.textContent = enabled ? "Available" : "Unavailable";
-          featBadge.className = enabled ? "badge" : "badge warn";
+          featBadge.textContent = enabled ? "" : "Unavailable";
+          featBadge.className = enabled ? "badge hidden" : "badge warn";
           panel.classList.toggle("hidden", !enabled);
           if (enabled) {
             await appleCheckLocalSetup();

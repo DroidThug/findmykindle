@@ -105,6 +105,11 @@ if [ "${1:-}" = "--handle" ]; then
     exit 0
 fi
 
+# When launched from KUAL (non-tty) and kterm is installed, open inside kterm so IP/PIN stay visible.
+if [ "${1:-}" != "--handle" ] && [ ! -t 1 ] && [ -x /mnt/us/extensions/kterm/bin/kterm ] && [ -z "${NO_KTERM:-}" ]; then
+    exec /mnt/us/extensions/kterm/bin/kterm -e "/bin/sh $0" -k 1 -o U -s 7
+fi
+
 # Generate a 6-digit one-time PIN (or use PAIR_PIN for testing).
 if [ -n "${PAIR_PIN:-}" ]; then
     PIN="$PAIR_PIN"
@@ -167,4 +172,8 @@ done
 log "Pairing complete! Saved."
 if command -v eips >/dev/null 2>&1; then
     eips 2 34 "  Pairing complete! Saved.            " >/dev/null 2>&1 || true
+fi
+# Give kterm users a brief confirmation before the window closes automatically.
+if [ -t 1 ]; then
+    sleep 1.5 2>/dev/null || sleep 2
 fi
