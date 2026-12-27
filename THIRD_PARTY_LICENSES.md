@@ -37,3 +37,7 @@ Apple's `CoreADI` and `adid` binaries are **not** covered by this license and ar
 ## Rust / Tauri dependencies
 
 Desktop and CLI crates are built from crates.io dependencies (predominantly MIT / Apache-2.0 / BSD-3-Clause), including Tauri v2, `serde`, `serde_json`, `p224`, `sha2`, `hmac`, `hkdf`, `aes-gcm`, `base64`, `hex`, `thiserror`, and `rand_core`.
+
+## Disclaimer
+
+`findmykindle` is an independent project and is not affiliated with Apple, Amazon, or Google. All trademarks belong to their respective owners. Provided as-is for tracking your own device; modifying system services on a jailbroken Kindle is at your own risk.

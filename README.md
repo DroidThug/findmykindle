@@ -15,6 +15,12 @@
   <img src="https://img.shields.io/badge/stack-Rust%20%2B%20Tauri%20%2B%20C-orange.svg" alt="Stack: Rust + Tauri + C" />
 </p>
 
+<p align="center">
+  <img src="assets/screenshots/findmy_app.jpg" alt="Kindle appearing in Apple Find My Items" width="88%" />
+  <br />
+  <sub>A Paperwhite 5 showing up under Items in Apple Find My.</sub>
+</p>
+
 ---
 
 ## What it does
@@ -28,18 +34,44 @@
 
 ## Screenshots
 
-<p align="center">
-  <img src="assets/screenshots/findmy_app.jpg" alt="Kindle appearing in Apple Find My Items" width="76%" />
-  <img src="assets/booklet_cover.jpg" alt="Kindle library booklet cover" width="21%" />
-</p>
-<p align="center">
-  <img src="assets/screenshots/status.jpg" alt="Device status and report history" width="49%" />
-  <img src="assets/screenshots/pair.jpg" alt="Wi-Fi PIN pairing screen" width="49%" />
-</p>
-<p align="center">
-  <img src="assets/screenshots/mode.jpg" alt="Tracking mode selection" width="49%" />
-  <img src="assets/screenshots/keys.jpg" alt="Key generation and icon picker" width="49%" />
-</p>
+<table>
+  <tr>
+    <td width="66%" align="center">
+      <img src="assets/screenshots/status.jpg" alt="Device status and report history" width="100%" /><br />
+      <sub>Desktop app: 7-day reports, battery tier, and per-row map links</sub>
+    </td>
+    <td width="34%" align="center">
+      <img src="assets/booklet_cover.jpg" alt="Kindle library booklet cover" width="190" /><br />
+      <sub>Kindle library scriptlet cover (256×384)</sub>
+    </td>
+  </tr>
+</table>
+
+<details>
+<summary>More screenshots (setup flow)</summary>
+
+<br />
+
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <img src="assets/screenshots/mode.jpg" alt="Step 1: Choose tracking mode" width="100%" /><br />
+      <sub><strong>1. Pick a mode</strong> — Custom Key (local, no sign-in needed to generate) or Apple Find My (native Items tab).</sub>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <img src="assets/screenshots/keys.jpg" alt="Step 2: Generate keys and icon picker" width="100%" /><br />
+      <sub><strong>2. Generate keys</strong> — Name your Kindle, pick an icon, and choose rolling (15-min) or static key.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center" valign="top">
+      <img src="assets/screenshots/pair.jpg" alt="Step 3: Pair over Wi-Fi with 6-digit PIN" width="60%" /><br />
+      <sub><strong>3. Pair over Wi-Fi</strong> — Open <em>findmykindle → Receive Key</em> on the Kindle, scan the network, and enter the 6-digit PIN.</sub>
+    </td>
+  </tr>
+</table>
+
+</details>
 
 ## Architecture
 
@@ -175,4 +207,6 @@ Keys stay local (`0600`), Apple Account passwords are never saved to disk, and t
 
 ## License
 
-[MIT](LICENSE) *(Binaries built with `--features apple-core` link `os-findmy-e` / Unicorn and are distributed under GPL-2.0-only. Apple's `CoreADI` and `adid` binaries are not covered and must not be redistributed. See [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).)*
+[MIT](LICENSE) *(Binaries built with `--features apple-core` link `os-findmy-e` / Unicorn and are distributed under GPL-2.0-only. Apple's `CoreADI` and `adid` binaries are not covered by this license and must not be redistributed. See [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).)*
+
+**Disclaimer:** `findmykindle` is an independent project and is not affiliated with Apple, Amazon, or Google. All trademarks belong to their respective owners. Provided as-is for tracking your own device; modifying system services on a jailbroken Kindle is at your own risk.
