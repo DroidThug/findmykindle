@@ -799,6 +799,105 @@
     .splash-sub { font-size: 11px; color: rgba(236, 238, 242, 0.72); font-family: var(--font-mono); margin-top: 2px; }
     #splash-overlay.fade-out { opacity: 0; pointer-events: none; }
 
+    /* ── Native macOS 2FA Sheet Modal ─────────────────────────────────────── */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 900;
+      background: rgba(7, 8, 11, 0.72);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .modal-sheet {
+      width: 100%;
+      max-width: 390px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 14px;
+      padding: 22px 22px 18px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+      text-align: center;
+    }
+    .modal-icon {
+      width: 38px;
+      height: 38px;
+      margin: 0 auto 12px;
+      border-radius: 10px;
+      border: 1px solid var(--accent-border);
+      background: var(--accent-soft);
+      color: #7ab0ff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .modal-title {
+      margin: 0 0 6px;
+      font-size: 16px;
+      font-weight: 600;
+      letter-spacing: -0.015em;
+      color: var(--text-primary);
+    }
+    .modal-sub {
+      margin: 0 0 16px;
+      font-size: 12.5px;
+      color: var(--text-secondary);
+      line-height: 1.45;
+    }
+    .otp-row {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 8px;
+      margin: 14px 0 12px;
+    }
+    .otp-box {
+      width: 100%;
+      height: 50px;
+      padding: 0;
+      text-align: center;
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 22px;
+      font-weight: 600;
+      color: var(--text-primary);
+      background: var(--bg-input);
+      border: 1px solid var(--border-strong);
+      border-radius: 9px;
+      caret-color: var(--accent);
+      transition: border-color 120ms ease, box-shadow 120ms ease, background 120ms ease;
+    }
+    .otp-box:focus {
+      outline: none;
+      border-color: var(--border-focus);
+      box-shadow: 0 0 0 3px var(--accent-soft);
+      background: var(--bg-elevated);
+    }
+    .modal-method-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 6px;
+      text-align: left;
+    }
+    .modal-method-row select { flex: 1; min-width: 0; height: 32px; font-size: 12px; }
+    .modal-msg {
+      min-height: 18px;
+      margin: 4px 0 14px;
+      font-size: 12px;
+      color: var(--text-secondary);
+      line-height: 1.4;
+    }
+    .modal-msg.err { color: var(--err); }
+    .modal-msg.ok { color: var(--ok); }
+    .modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+    }
+
     /* ── Responsive ───────────────────────────────────────────────────────── */
     @media (max-width: 640px) {
       .app-chrome { padding: 12px var(--s-4) 10px; }
@@ -895,6 +994,19 @@
 
       <!-- Step 2: Keys -->
       <section class="view hidden" id="step-2">
+        <div id="key-confirm-row" class="confirm-row hidden" style="margin-top: 0; margin-bottom: 12px;">
+          <div class="confirm-info">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
+            <span id="key-confirm-label" class="confirm-label mono"></span>
+          </div>
+          <button type="button" class="btn secondary xs" data-onclick="revealLastArtifact(this)">Reveal in Finder</button>
+        </div>
+
+        <div id="key-status-wrap" class="status-wrap hidden" style="margin-top: 0; margin-bottom: 14px;">
+          <div id="key-status" class="status-box"></div>
+          <button type="button" class="btn secondary xs copy-btn" data-onclick="copyStatus('key-status', this)">Copy</button>
+        </div>
+
         <div id="keys-oh">
           <div class="view-head">
             <h2>Generate tracking keys</h2>
@@ -928,43 +1040,25 @@
             <div class="grid2">
               <label>Apple ID email<input id="apple-email" type="email" autocomplete="username" placeholder="you@icloud.com" /></label>
               <label>Password<input id="apple-password" type="password" autocomplete="current-password" placeholder="Required for sign-in" /></label>
-              <label>Tracker name<input id="apple-tracker-name" value="Kindle" placeholder="e.g. Kindle Paperwhite" /></label>
-              <label>Emoji<input id="apple-tracker-emoji" value="📖" maxlength="4" placeholder="📖" /></label>
             </div>
             <div class="btn-row">
               <button type="button" id="btn-apple-login" class="btn" data-onclick="appleLogin(this)">Sign In</button>
               <button type="button" id="btn-apple-prepare" class="btn hidden" data-onclick="applePrepareAll(this)">Prepare Apple Find My</button>
+              <button type="button" id="btn-apple-open-2fa" class="btn secondary hidden" data-onclick="open2faModal()">Enter Verification Code</button>
               <button type="button" id="btn-apple-check" class="btn secondary hidden" data-onclick="appleRegisterBeacon(this)">Check Find My Readiness</button>
               <button type="button" id="btn-apple-refresh" class="btn secondary sm hidden" data-onclick="appleRefreshState(false, this)">Refresh State</button>
               <button type="button" id="btn-apple-save" class="btn secondary sm hidden" data-onclick="appleSaveState(this)">Save Session</button>
               <button type="button" id="btn-apple-logout" class="btn ghost sm hidden" data-onclick="appleLogout(this)">Log Out</button>
             </div>
 
-            <details class="disclosure" id="apple-2fa-details">
-              <summary>Two-factor authentication (2FA)</summary>
-              <div class="disclosure-body">
-                <div class="inline-row">
-                  <button type="button" class="btn secondary sm" data-onclick="appleLoad2faMethods(this)">Load Methods</button>
-                  <label>Method
-                    <select id="apple-2fa-method">
-                      <option value="">Load methods first…</option>
-                    </select>
-                  </label>
-                  <button type="button" class="btn secondary sm" data-onclick="appleSend2faCode(this)">Send Code</button>
-                </div>
-                <div class="inline-row" style="margin-bottom: 0;">
-                  <label>Verification code
-                    <input id="apple-2fa-code" placeholder="123456" autocomplete="one-time-code" inputmode="numeric" />
-                  </label>
-                  <button type="button" class="btn sm" data-onclick="appleSubmit2faCode(this)">Submit Code</button>
-                </div>
-              </div>
-            </details>
-
             <details class="disclosure" id="apple-create-details">
               <summary>Create item in Apple Find My</summary>
               <div class="disclosure-body">
                 <p class="surface-note">Unlocks your existing Find My zone key once using a trusted device's screen passcode (never saved; one attempt only) and creates a brand-new item.</p>
+                <div class="grid2">
+                  <label>Tracker name<input id="apple-tracker-name" value="Kindle" placeholder="e.g. Kindle Paperwhite" /></label>
+                  <label>Emoji<input id="apple-tracker-emoji" value="📖" maxlength="4" placeholder="📖" /></label>
+                </div>
                 <div class="inline-row">
                   <button type="button" class="btn secondary sm" data-onclick="appleLoadRecoveryDevices(this)">Load Devices</button>
                   <label>Trusted device
@@ -1004,19 +1098,6 @@
               <button type="button" class="btn secondary sm" data-onclick="exportSeed(this)">Export Seed</button>
             </div>
           </details>
-        </div>
-
-        <div id="key-confirm-row" class="confirm-row hidden">
-          <div class="confirm-info">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
-            <span id="key-confirm-label" class="confirm-label mono"></span>
-          </div>
-          <button type="button" class="btn secondary xs" data-onclick="revealLastArtifact(this)">Reveal in Finder</button>
-        </div>
-
-        <div id="key-status-wrap" class="status-wrap hidden">
-          <div id="key-status" class="status-box"></div>
-          <button type="button" class="btn secondary xs copy-btn" data-onclick="copyStatus('key-status', this)">Copy</button>
         </div>
 
         <div class="actions">
@@ -1127,6 +1208,43 @@
 
     </div>
   </main>
+
+  <!-- Native Apple-style 6-digit 2FA popup -->
+  <div id="apple-2fa-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="apple-2fa-modal-title">
+    <div class="modal-sheet">
+      <div class="modal-icon" aria-hidden="true">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+          <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+        </svg>
+      </div>
+      <h3 class="modal-title" id="apple-2fa-modal-title">Two-Factor Authentication</h3>
+      <p class="modal-sub">Enter the 6-digit verification code sent to your trusted device or phone.</p>
+
+      <div class="modal-method-row">
+        <select id="apple-2fa-method" aria-label="2FA method">
+          <option value="">Load methods first…</option>
+        </select>
+        <button type="button" class="btn secondary sm" data-onclick="appleSend2faCode(this)">Send Code</button>
+      </div>
+
+      <div class="otp-row" id="otp-boxes" aria-label="6-digit verification code">
+        <input type="text" inputmode="numeric" maxlength="1" class="otp-box" autocomplete="one-time-code" aria-label="Digit 1" />
+        <input type="text" inputmode="numeric" maxlength="1" class="otp-box" aria-label="Digit 2" />
+        <input type="text" inputmode="numeric" maxlength="1" class="otp-box" aria-label="Digit 3" />
+        <input type="text" inputmode="numeric" maxlength="1" class="otp-box" aria-label="Digit 4" />
+        <input type="text" inputmode="numeric" maxlength="1" class="otp-box" aria-label="Digit 5" />
+        <input type="text" inputmode="numeric" maxlength="1" class="otp-box" aria-label="Digit 6" />
+      </div>
+
+      <div id="apple-2fa-modal-msg" class="modal-msg"></div>
+
+      <div class="modal-actions">
+        <button type="button" class="btn ghost sm" data-onclick="close2faModal()">Cancel</button>
+        <button type="button" id="btn-apple-2fa-submit" class="btn sm" data-onclick="appleSubmit2faCode(this)">Verify</button>
+      </div>
+    </div>
+  </div>
 
   <script>
     const invoke = (cmd, args) => window.__TAURI__.core.invoke(cmd, args);
@@ -1493,16 +1611,54 @@
       });
     }
 
+    function getOtpBoxes() {
+      return Array.from(document.querySelectorAll("#otp-boxes .otp-box"));
+    }
+
+    function getOtpCode() {
+      return getOtpBoxes().map((b) => b.value.replace(/\D/g, "")).join("");
+    }
+
+    function clearOtpBoxes() {
+      getOtpBoxes().forEach((b) => { b.value = ""; });
+    }
+
+    function set2faModalMsg(text, kind) {
+      const el = document.getElementById("apple-2fa-modal-msg");
+      if (!el) return;
+      el.textContent = text || "";
+      el.className = "modal-msg" + (kind ? " " + kind : "");
+    }
+
+    function open2faModal() {
+      const modal = document.getElementById("apple-2fa-modal");
+      if (!modal) return;
+      modal.classList.remove("hidden");
+      const boxes = getOtpBoxes();
+      if (boxes.length) {
+        const firstEmpty = boxes.find((b) => !b.value) || boxes[0];
+        setTimeout(() => { try { firstEmpty.focus(); firstEmpty.select(); } catch (_) {} }, 30);
+      }
+    }
+
+    function close2faModal() {
+      const modal = document.getElementById("apple-2fa-modal");
+      if (modal) modal.classList.add("hidden");
+    }
+
     function syncAppleButtons() {
       const signedIn = isSignedIn(appleSessionState);
+      const needs2fa = appleSessionState === "require_2fa";
       const loginBtn = document.getElementById("btn-apple-login");
       const prepBtn = document.getElementById("btn-apple-prepare");
+      const open2faBtn = document.getElementById("btn-apple-open-2fa");
       const checkBtn = document.getElementById("btn-apple-check");
       const refreshBtn = document.getElementById("btn-apple-refresh");
       const saveBtn = document.getElementById("btn-apple-save");
       const logoutBtn = document.getElementById("btn-apple-logout");
-      if (prepBtn) prepBtn.classList.toggle("hidden", appleSetupReady || signedIn);
+      if (prepBtn) prepBtn.classList.toggle("hidden", appleSetupReady || signedIn || needs2fa);
       if (loginBtn) loginBtn.classList.toggle("hidden", !appleSetupReady || signedIn);
+      if (open2faBtn) open2faBtn.classList.toggle("hidden", !needs2fa);
       if (checkBtn) checkBtn.classList.toggle("hidden", !signedIn);
       if (refreshBtn) refreshBtn.classList.toggle("hidden", !signedIn);
       if (saveBtn) saveBtn.classList.toggle("hidden", !signedIn);
@@ -1518,9 +1674,6 @@
         : state === "require_2fa"
         ? "badge warn"
         : "badge muted";
-      if (state === "require_2fa") {
-        document.getElementById("apple-2fa-details").open = true;
-      }
       syncAppleButtons();
     }
 
@@ -1578,10 +1731,11 @@
           const res = await invoke("apple_logout");
           apple2faMethods = [];
           document.getElementById("apple-2fa-method").innerHTML = '<option value="">Load methods first…</option>';
-          document.getElementById("apple-2fa-code").value = "";
+          clearOtpBoxes();
+          set2faModalMsg("", "");
+          close2faModal();
           document.getElementById("apple-email").value = "";
           document.getElementById("apple-password").value = "";
-          document.getElementById("apple-2fa-details").open = false;
           setAppleSessionBadge("logged_out");
           showBox("key-status", res, "ok");
         } catch (e) {
@@ -1672,8 +1826,10 @@
               opt.textContent = m.kind === "sms" ? "SMS: " + m.display : m.display;
               sel.appendChild(opt);
             });
-            document.getElementById("apple-2fa-details").open = true;
-            showBox("key-status", "Two-factor verification required. Choose a method and submit your code.", "ok");
+            clearOtpBoxes();
+            set2faModalMsg("Choose a method and enter the 6-digit code.", "");
+            open2faModal();
+            showBox("key-status", "Two-factor verification required. Enter your 6-digit code in the popup.", "ok");
           } else {
             showBox("key-status", "Signed in successfully.", "ok");
           }
@@ -1727,7 +1883,7 @@
     async function appleSend2faCode(btn) {
       const m = selected2faMethod();
       if (!m) {
-        showBox("key-status", "Select a 2FA method first.", "err");
+        set2faModalMsg("Select a 2FA method first.", "err");
         return;
       }
       await withBusy(btn, async () => {
@@ -1736,9 +1892,11 @@
             kind: m.kind,
             phoneNumberId: m.phone_number_id ?? null,
           });
-          showBox("key-status", res, "ok");
+          set2faModalMsg(res, "ok");
+          const boxes = getOtpBoxes();
+          if (boxes.length) boxes[0].focus();
         } catch (e) {
-          showBox("key-status", "Send code failed: " + e, "err");
+          set2faModalMsg("Send code failed: " + e, "err");
         }
       });
     }
@@ -1806,26 +1964,33 @@
 
     async function appleSubmit2faCode(btn) {
       const m = selected2faMethod();
-      const code = val("apple-2fa-code").trim();
+      const code = getOtpCode();
       if (!m) {
-        showBox("key-status", "Select a 2FA method first.", "err");
+        set2faModalMsg("Select a 2FA method first.", "err");
         return;
       }
-      if (!code) {
-        showBox("key-status", "Enter the verification code.", "err");
+      if (!/^\d{6}$/.test(code)) {
+        set2faModalMsg("Enter all 6 digits of your verification code.", "err");
         return;
       }
       await withBusy(btn, async () => {
+        set2faModalMsg("Verifying…", "");
         try {
           const res = await invoke("apple_2fa_submit", {
             kind: m.kind,
             code,
             phoneNumberId: m.phone_number_id ?? null,
           });
-          showBox("key-status", "2FA result: " + (res && res.status ? res.status : JSON.stringify(res)), "ok");
+          close2faModal();
+          clearOtpBoxes();
+          set2faModalMsg("", "");
+          showBox("key-status", "Signed in! 2FA result: " + (res && res.status ? res.status : "verified"), "ok");
           await appleRefreshState(true);
         } catch (e) {
-          showBox("key-status", "Verification failed: " + e, "err");
+          clearOtpBoxes();
+          set2faModalMsg("Verification failed: " + e, "err");
+          const boxes = getOtpBoxes();
+          if (boxes.length) boxes[0].focus();
         }
       });
     }
@@ -1887,6 +2052,8 @@
       "appleSaveState(this)": (b) => appleSaveState(b),
       "appleLogout(this)": (b) => appleLogout(b),
       "appleLoad2faMethods(this)": (b) => appleLoad2faMethods(b),
+      "open2faModal()": () => open2faModal(),
+      "close2faModal()": () => close2faModal(),
       "appleLoadRecoveryDevices(this)": (b) => appleLoadRecoveryDevices(b),
       "appleCreateBeaconLive(this)": (b) => appleCreateBeaconLive(b),
       "appleSend2faCode(this)": (b) => appleSend2faCode(b),
@@ -1907,6 +2074,12 @@
     });
 
     document.addEventListener("keydown", (ev) => {
+      const modal = document.getElementById("apple-2fa-modal");
+      if (modal && !modal.classList.contains("hidden") && ev.key === "Escape") {
+        ev.preventDefault();
+        close2faModal();
+        return;
+      }
       if ((ev.metaKey && ev.key === "[") || (ev.altKey && ev.key === "ArrowLeft")) {
         if (currentStep > 1) {
           ev.preventDefault();
@@ -1927,10 +2100,10 @@
             ev.preventDefault();
             appleLogin(document.getElementById("btn-apple-login"));
           }
-        } else if (el.id === "apple-2fa-code") {
-          if (val("apple-2fa-code").trim()) {
+        } else if (el.classList.contains("otp-box")) {
+          if (/^\d{6}$/.test(getOtpCode())) {
             ev.preventDefault();
-            appleSubmit2faCode(document.querySelector('button[data-onclick="appleSubmit2faCode(this)"]'));
+            appleSubmit2faCode(document.getElementById("btn-apple-2fa-submit"));
           }
         } else if (el.id === "trackerPath" || el.id === "seedOut") {
           if (val("trackerPath").trim()) {
@@ -1947,6 +2120,52 @@
         }
       }
     });
+
+    (function initOtpBoxes() {
+      const boxes = getOtpBoxes();
+      boxes.forEach((box, idx) => {
+        box.addEventListener("input", () => {
+          const digits = box.value.replace(/\D/g, "");
+          if (digits.length > 1) {
+            digits.slice(0, 6).split("").forEach((d, i) => {
+              if (boxes[i]) boxes[i].value = d;
+            });
+            const next = Math.min(digits.length, 5);
+            boxes[next].focus();
+          } else {
+            box.value = digits;
+            if (digits && idx < boxes.length - 1) boxes[idx + 1].focus();
+          }
+          if (/^\d{6}$/.test(getOtpCode())) {
+            appleSubmit2faCode(document.getElementById("btn-apple-2fa-submit"));
+          }
+        });
+        box.addEventListener("keydown", (ev) => {
+          if (ev.key === "Backspace" && !box.value && idx > 0) {
+            boxes[idx - 1].value = "";
+            boxes[idx - 1].focus();
+          } else if (ev.key === "ArrowLeft" && idx > 0) {
+            ev.preventDefault();
+            boxes[idx - 1].focus();
+          } else if (ev.key === "ArrowRight" && idx < boxes.length - 1) {
+            ev.preventDefault();
+            boxes[idx + 1].focus();
+          }
+        });
+        box.addEventListener("paste", (ev) => {
+          const pasted = (ev.clipboardData || window.clipboardData).getData("text").replace(/\D/g, "").slice(0, 6);
+          if (!pasted) return;
+          ev.preventDefault();
+          pasted.split("").forEach((d, i) => {
+            if (boxes[i]) boxes[i].value = d;
+          });
+          boxes[Math.min(pasted.length - 1, 5)].focus();
+          if (pasted.length === 6) {
+            appleSubmit2faCode(document.getElementById("btn-apple-2fa-submit"));
+          }
+        });
+      });
+    })();
 
     (function () {
       const splash = document.getElementById("splash-overlay");
