@@ -116,9 +116,12 @@ else
 fi
 
 LOG_FILE="/tmp/findmy_pair.log"
+# Avoid SIGPIPE when launched from KUAL with exitmenu:true (closed stdout pipe).
+if [ ! -t 1 ]; then
+    exec >>"$LOG_FILE" 2>&1
+fi
 log() {
-    printf '%s %s\n' "$(date '+%H:%M:%S' 2>/dev/null || echo '--')" "$1" >> "$LOG_FILE" 2>/dev/null || true
-    echo "$1"
+    printf '%s %s\n' "$(date '+%H:%M:%S' 2>/dev/null || echo '--')" "$1"
 }
 
 IP="$(ip route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="src") print $(i+1)}' | head -n 1 || true)"
