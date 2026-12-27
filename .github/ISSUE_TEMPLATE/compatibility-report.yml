@@ -1,0 +1,46 @@
+name: Device Compatibility Report
+description: Share your Kindle model's read-only Bluetooth probe output to help expand support
+title: "[Compatibility] "
+labels: ["compatibility"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for testing `findmykindle`! Run `sh scripts/probe_kindle.sh` (read-only, zero secrets) over SSH or `kterm` on your Kindle and paste the output below. Optionally pass `--hci-test` to run a 5-second dummy-key HCI / BLE advertising smoke test (temporarily restarts BT).
+  - type: input
+    id: model
+    attributes:
+      label: Kindle Model & Generation
+      placeholder: e.g. Kindle Paperwhite 6 (12th Gen, 2024)
+    validations:
+      required: true
+  - type: input
+    id: firmware
+    attributes:
+      label: Firmware Version
+      placeholder: e.g. 5.19.3
+    validations:
+      required: true
+  - type: dropdown
+    id: bt_node
+    attributes:
+      label: Bluetooth device node found
+      options:
+        - /dev/stpbt (MediaTek)
+        - /dev/ttymxc2 (Broadcom UART)
+        - Neither / unsure
+    validations:
+      required: true
+  - type: textarea
+    id: probe_output
+    attributes:
+      label: Probe script output
+      render: text
+      placeholder: Paste the output of `sh scripts/probe_kindle.sh` here
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Test result / notes (optional)
+      placeholder: Did pairing or broadcasting work? Any errors?

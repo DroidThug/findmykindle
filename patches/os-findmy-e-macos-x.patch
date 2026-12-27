@@ -1,0 +1,163 @@
+diff --git a/macOS-ADI-emulator/src/macos_adi_emulator/gsa.py b/macOS-ADI-emulator/src/macos_adi_emulator/gsa.py
+index 5184b8d..1cc47bc 100644
+--- a/macOS-ADI-emulator/src/macos_adi_emulator/gsa.py
++++ b/macOS-ADI-emulator/src/macos_adi_emulator/gsa.py
+@@ -36,7 +36,7 @@ LOOKUP_URL = "https://gsa.apple.com/grandslam/GsService2/lookup"
+ # AuthKit's own identifiers.
+ USER_AGENT = "akd/1.0 CFNetwork/1404.0.5 Darwin/22.3.0"
+ DEFAULT_CLIENT_INFO = (
+-    "<MacBookPro13,2> <macOS;13.1;22C65> <com.apple.AuthKit/1 (com.apple.akd/1.0)>"
++    "<MacBookPro13,2> <Mac OS X;13.1;22C65> <com.apple.AuthKit/1 (com.apple.akd/1.0)>"
+ )
+ CLIENT_APP_NAME = "Setup"
+ 
+diff --git a/macOS-ADI-emulator/src/macos_adi_emulator/identity.py b/macOS-ADI-emulator/src/macos_adi_emulator/identity.py
+index 19f88e3..998da35 100644
+--- a/macOS-ADI-emulator/src/macos_adi_emulator/identity.py
++++ b/macOS-ADI-emulator/src/macos_adi_emulator/identity.py
+@@ -2,7 +2,7 @@ from __future__ import annotations
+ 
+ import secrets
+ 
+-DEFAULT_CLIENT_INFO = "<MacBookPro13,2> <macOS;13.1;22C65> <com.apple.AuthKit/1 (com.apple.akd/1.0)>"
++DEFAULT_CLIENT_INFO = "<MacBookPro13,2> <Mac OS X;13.1;22C65> <com.apple.AuthKit/1 (com.apple.akd/1.0)>"
+ _UDID_PREFIX = "00006000"
+ _SERIAL_ALPHABET = "0123456789ABCDEFGHJKLMNPQRSTUVWXYZ"
+ 
+diff --git a/tools/machoadi/gsa.py b/tools/machoadi/gsa.py
+index 86b7009..c3da2ac 100644
+--- a/tools/machoadi/gsa.py
++++ b/tools/machoadi/gsa.py
+@@ -36,7 +36,7 @@ LOOKUP_URL = "https://gsa.apple.com/grandslam/GsService2/lookup"
+ # AuthKit's own identifiers.
+ USER_AGENT = "akd/1.0 CFNetwork/1404.0.5 Darwin/22.3.0"
+ DEFAULT_CLIENT_INFO = (
+-    "<MacBookPro13,2> <macOS;13.1;22C65> <com.apple.AuthKit/1 (com.apple.akd/1.0)>"
++    "<MacBookPro13,2> <Mac OS X;13.1;22C65> <com.apple.AuthKit/1 (com.apple.akd/1.0)>"
+ )
+ CLIENT_APP_NAME = "Setup"
+ 
+diff --git a/tools/machoadi/gsa_init.py b/tools/machoadi/gsa_init.py
+index fd77f5d..324d388 100644
+--- a/tools/machoadi/gsa_init.py
++++ b/tools/machoadi/gsa_init.py
+@@ -247,7 +247,7 @@ def load_headers(args: argparse.Namespace) -> tuple[dict[str, str], str]:
+     return headers, ani.identity["client_info"]
+ 
+ 
+-DEFAULT_CLIENT_INFO = "<MacBookPro13,2> <macOS;13.1;22C65> <com.apple.AuthKit/1 (com.apple.akd/1.0)>"
++DEFAULT_CLIENT_INFO = "<MacBookPro13,2> <Mac OS X;13.1;22C65> <com.apple.AuthKit/1 (com.apple.akd/1.0)>"
+ 
+ 
+ async def run(args: argparse.Namespace) -> int:
+diff --git a/tools/machoadi/mac_anisette.py b/tools/machoadi/mac_anisette.py
+index 7bef44b..8f295f3 100644
+--- a/tools/machoadi/mac_anisette.py
++++ b/tools/machoadi/mac_anisette.py
+@@ -35,12 +35,14 @@ from pathlib import Path
+ 
+ sys.path.insert(0, str(Path(__file__).resolve().parent))
+ 
++from atomic_state import atomic_write, lock_state, save_store
++
+ from adi_run import CoreADI  # noqa: E402
+ from gsa import GSA, Device, GSAError  # noqa: E402
+ 
+ DS_ID = -2  # Apple's "no account" pseudo-DSID, same one akd uses locally.
+ STORE_DIR = "/Users/Shared/adi"
+-DEFAULT_CLIENT_INFO = "<MacBookPro13,2> <macOS;13.1;22C65> <com.apple.AuthKit/1 (com.apple.akd/1.0)>"
++DEFAULT_CLIENT_INFO = "<MacBookPro13,2> <Mac OS X;13.1;22C65> <com.apple.AuthKit/1 (com.apple.akd/1.0)>"
+ 
+ # A Mac's `X-Mme-Device-Id` is its **provisioning UDID**, which a live Mac reports as 8 hex,
+ # a dash, and 16 hex (`system_profiler SPHardwareDataType`, 25 characters) -- and which is
+@@ -91,11 +93,25 @@ class MacAnisette:
+         self.state.mkdir(parents=True, exist_ok=True)
+         self.log = log
+ 
+-        self.identity = self._load_identity()
+-        self.adi = CoreADI(log=log)
+-        self.adi.stubs.hostuuid = bytes.fromhex(self.identity["host_uuid"])
+-        self._load_store()
+-        self._initialized = False
++        self._state_lock = lock_state(self.state)
++        try:
++            self.identity = self._load_identity()
++            self.adi = CoreADI(log=log)
++            self.adi.stubs.hostuuid = bytes.fromhex(self.identity["host_uuid"])
++            self._load_store()
++            self._initialized = False
++        except BaseException:
++            self._state_lock.close()
++            raise
++
++    def close(self) -> None:
++        self._state_lock.close()
++
++    def __enter__(self):
++        return self
++
++    def __exit__(self, *_):
++        self.close()
+ 
+     def _ensure_initialized(self) -> None:
+         """Call the library's ``Initialize`` once, the way ``akd`` does at startup."""
+@@ -111,7 +127,7 @@ class MacAnisette:
+         return _mint_identity()
+ 
+     def _save_identity(self) -> None:
+-        (self.state / "identity.json").write_text(json.dumps(self.identity, indent=2) + "\n")
++        atomic_write(self.state / "identity.json", (json.dumps(self.identity, indent=2) + "\n").encode())
+ 
+     # -- store ------------------------------------------------------------
+     def _load_store(self) -> None:
+@@ -131,11 +147,10 @@ class MacAnisette:
+             self.adi.stubs.files[f"{STORE_DIR}/{blob.name}"] = bytearray(blob.read_bytes())
+ 
+     def _save_store(self) -> None:
+-        out = self.state / "store"
+-        out.mkdir(exist_ok=True)
+-        for name, data in self.adi.stubs.files.items():
+-            if name.startswith(STORE_DIR + "/"):
+-                (out / name.rsplit("/", 1)[1]).write_bytes(bytes(data))
++        files = {name.rsplit("/", 1)[1]: bytes(data)
++                 for name, data in self.adi.stubs.files.items()
++                 if name.startswith(STORE_DIR + "/")}
++        save_store(self.state, files)
+ 
+     # -- operations -------------------------------------------------------
+     def is_provisioned(self) -> bool:
+diff --git a/tools/machoadi/provider.py b/tools/machoadi/provider.py
+index a8ab14a..58df428 100644
+--- a/tools/machoadi/provider.py
++++ b/tools/machoadi/provider.py
+@@ -40,7 +40,7 @@ CLI = Path(__file__).resolve().parent / "mac_anisette.py"
+ # are one release and are only correct together.
+ IDENTITY = DeviceIdentity(
+     model="MacBookPro13,2",
+-    os_name="macOS",
++    os_name="Mac OS X",
+     os_version="13.1",
+     os_build="22C65",
+     cfnetwork="1404.0.5",
+diff --git a/native/apple-core/src/login/device.rs b/native/apple-core/src/login/device.rs
+index dca1827..c50ef84 100644
+--- a/native/apple-core/src/login/device.rs
++++ b/native/apple-core/src/login/device.rs
+@@ -36,7 +36,7 @@ impl DeviceIdentity {
+     pub fn mac_13_1() -> DeviceIdentity {
+         DeviceIdentity {
+             model: "MacBookPro13,2".into(),
+-            os_name: "macOS".into(),
++            os_name: "Mac OS X".into(),
+             os_version: "13.1".into(),
+             os_build: "22C65".into(),
+             cfnetwork: "1404.0.5".into(),
+@@ -95,7 +95,7 @@ fn angle_groups(s: &str) -> Vec<String> {
+ fn releases() -> BTreeMap<(String, String, String), (String, String)> {
+     let mut m = BTreeMap::new();
+     m.insert(
+-        ("macOS".into(), "13.1".into(), "22C65".into()),
++        ("Mac OS X".into(), "13.1".into(), "22C65".into()),
+         ("1404.0.5".into(), "22.2.0".into()),
+     );
+     m.insert(

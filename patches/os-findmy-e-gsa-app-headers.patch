@@ -1,0 +1,21 @@
+diff --git a/native/apple-core/src/login/messages.rs b/native/apple-core/src/login/messages.rs
+index 19e9858..55ce288 100644
+--- a/native/apple-core/src/login/messages.rs
++++ b/native/apple-core/src/login/messages.rs
+@@ -41,12 +41,16 @@ pub fn gsa_body(parameters: &BTreeMap<String, Value>, cpd: &BTreeMap<String, Val
+ }
+ 
+ /// GsService2 headers. Anisette travels in `cpd`, not here.
++/// Since 2026-12-25 Apple returns ec=-20970 on GrandSlam `init` unless the request
++/// identifies a client bundle/app name (`X-Apple-I-Client-Bundle-Id` / `X-Apple-Client-App-Name`).
+ pub fn gsa_headers(identity: &DeviceIdentity) -> Vec<(String, String)> {
+     vec![
+         ("Content-Type".into(), "text/x-xml-plist".into()),
+         ("Accept".into(), "*/*".into()),
+         ("User-Agent".into(), bundles::GSA_USER_AGENT.into()),
+         ("X-MMe-Client-Info".into(), identity.client_info(bundles::AKD)),
++        ("X-Apple-I-Client-Bundle-Id".into(), "com.kindle.findmy".into()),
++        ("X-Apple-Client-App-Name".into(), "findmykindle".into()),
+     ]
+ }
+ 

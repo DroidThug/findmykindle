@@ -1,0 +1,93 @@
+{
+    "items": [
+        {
+            "name": "findmykindle",
+            "priority": 1,
+            "items": [
+                {
+                    "name": "Enable (Burst mode)",
+                    "priority": 1,
+                    "exitmenu": false,
+                    "action": "/bin/sh",
+                    "params": "/mnt/us/extensions/kindle_findmy/bin/control.sh start-burst"
+                },
+                {
+                    "name": "Burst Preset",
+                    "priority": 2,
+                    "items": [
+                        {
+                            "name": "30s / 5m (Fast)",
+                            "priority": 1,
+                            "exitmenu": false,
+                            "action": "/bin/sh",
+                            "params": "/mnt/us/extensions/kindle_findmy/bin/control.sh set-preset 30 300"
+                        },
+                        {
+                            "name": "60s / 15m (Balanced)",
+                            "priority": 2,
+                            "exitmenu": false,
+                            "action": "/bin/sh",
+                            "params": "/mnt/us/extensions/kindle_findmy/bin/control.sh set-preset 60 900"
+                        },
+                        {
+                            "name": "60s / 30m (Battery Saver)",
+                            "priority": 3,
+                            "exitmenu": false,
+                            "action": "/bin/sh",
+                            "params": "/mnt/us/extensions/kindle_findmy/bin/control.sh set-preset 60 1800"
+                        }
+                    ]
+                },
+                {
+                    "name": "Start (Continuous: 1s)",
+                    "priority": 3,
+                    "exitmenu": false,
+                    "action": "/bin/sh",
+                    "params": "/mnt/us/extensions/kindle_findmy/bin/control.sh start-continuous"
+                },
+                {
+                    "name": "Start (Test: 100ms, 30m)",
+                    "priority": 4,
+                    "exitmenu": false,
+                    "action": "/bin/sh",
+                    "params": "/mnt/us/extensions/kindle_findmy/bin/control.sh start-test"
+                },
+                {
+                    "name": "Stop & Restore BT",
+                    "priority": 5,
+                    "exitmenu": false,
+                    "action": "/bin/sh",
+                    "params": "/mnt/us/extensions/kindle_findmy/bin/control.sh stop"
+                },
+                {
+                    "name": "Receive Key (Pairing Server)",
+                    "priority": 6,
+                    "exitmenu": true,
+                    "action": "/bin/sh",
+                    "params": "/mnt/us/extensions/kindle_findmy/bin/pair_server.sh"
+                },
+                {
+                    "name": "Use current Wi-Fi as Home",
+                    "priority": 7,
+                    "exitmenu": false,
+                    "action": "/bin/sh",
+                    "params": "/mnt/us/extensions/kindle_findmy/bin/control.sh set-home-ssid"
+                },
+                {
+                    "name": "Toggle: Pause while awake",
+                    "priority": 8,
+                    "exitmenu": false,
+                    "action": "/bin/sh",
+                    "params": "/mnt/us/extensions/kindle_findmy/bin/control.sh toggle-awake-pause"
+                },
+                {
+                    "name": "Status",
+                    "priority": 9,
+                    "exitmenu": false,
+                    "action": "/bin/sh",
+                    "params": "/mnt/us/extensions/kindle_findmy/bin/control.sh status"
+                }
+            ]
+        }
+    ]
+}
