@@ -119,6 +119,15 @@ From **Add Device**, pick whichever mode fits:
 
 ## Configuration
 
+Pick a burst preset from the Kindle menu (`kterm` or KUAL):
+- **Fast:** `30s` every `5m`
+- **Balanced (default):** `60s` every `15m`
+- **Battery Saver:** `60s` every `30m`
+
+Two optional toggles live in the same menu:
+- **Use current Wi-Fi as Home** (experimental) — slows bursts to `HOME_WAKE_INTERVAL_S` while connected to your home network and uses `AWAY_WAKE_INTERVAL_S` otherwise. Fail-safes to the away interval whenever Wi-Fi is disconnected.
+- **Pause while awake** — skips broadcasts while the Kindle screen is active (`OFF` by default). Bursts are also always skipped if you are actively using a Bluetooth device.
+
 <details>
 <summary><code>extensions/kindle_findmy/settings.conf</code></summary>
 
@@ -136,6 +145,7 @@ From **Add Device**, pick whichever mode fits:
 | `HOME_SSID` | `""` | Experimental: check SSID while awake (no extra Wi-Fi wakes); fail-safes to away interval when disconnected |
 | `HOME_WAKE_INTERVAL_S` | `1800` | Burst interval when last seen on `HOME_SSID` |
 | `AWAY_WAKE_INTERVAL_S` | `600` | Escalated burst interval when last seen off `HOME_SSID` |
+| `PAUSE_WHILE_AWAKE` | `0` | Set to `1` to skip bursts while the Kindle screen is active |
 
 </details>
 

@@ -46,6 +46,31 @@ batt_pct() {
 }
 
 do_install() {
+    echo "Checking dependencies..."
+    if [ -e /dev/stpbt ]; then
+        echo "  [OK] /dev/stpbt (MediaTek HCI)"
+    elif [ -e /dev/ttymxc2 ]; then
+        echo "  [MISSING] /dev/stpbt (found Broadcom /dev/ttymxc2 — needs UART backend)"
+    else
+        echo "  [MISSING] /dev/stpbt (no supported BLE radio found)"
+    fi
+    for cmd in rtcwake nc; do
+        if command -v "$cmd" >/dev/null 2>&1; then
+            echo "  [OK] $cmd"
+        else
+            echo "  [WARN] $cmd not found"
+        fi
+    done
+    if command -v iptables >/dev/null 2>&1; then
+        echo "  [OK] iptables"
+    else
+        echo "  [WARN] iptables not found (pairing port 8787 will not be managed)"
+    fi
+    if [ -x /mnt/us/extensions/kterm/bin/kterm ]; then
+        echo "  [OK] kterm"
+    else
+        echo "  [WARN] kterm not found (recommended for interactive menu & pairing)"
+    fi
     if [ ! -f "$BIN" ]; then
         say "findmykindle: missing $BIN" 30
         say "Copy release files to /mnt/us/ first." 32
@@ -126,10 +151,13 @@ do_menu() {
             st="OFF"
         fi
         preset="60s / 900s"
+        awake_st="OFF"
         if [ -f "$SETTINGS" ]; then
             bs="$(grep '^BURST_S=' "$SETTINGS" 2>/dev/null | cut -d= -f2 || echo 60)"
             ws="$(grep '^WAKE_INTERVAL_S=' "$SETTINGS" 2>/dev/null | cut -d= -f2 || echo 900)"
+            pa="$(grep '^PAUSE_WHILE_AWAKE=' "$SETTINGS" 2>/dev/null | cut -d= -f2 | tr -d ' \r\t' || echo 0)"
             preset="${bs}s / ${ws}s"
+            [ "$pa" = "1" ] && awake_st="ON"
         fi
         clear 2>/dev/null || true
         echo "=================================="
@@ -142,7 +170,7 @@ do_menu() {
         echo "  4) Install / Repair"
         echo "  5) Status"
         echo "  6) Use current Wi-Fi as Home"
-        echo "  7) Toggle: Pause while awake"
+        echo "  7) Pause while awake [${awake_st}]"
         echo "  0) Exit"
         echo "=================================="
         printf "Choose [0-7]: "

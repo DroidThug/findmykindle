@@ -26,17 +26,19 @@
 Upstart starts _burst-loop
         |
         v
-[powerd active & BT connected?] -- Yes --> log skip & wait
+[Paused while awake, or Kindle awake with BT connected?] -- Yes --> skip & wait
         |
         No
         v
-1. Stop acsbtfd & btmanagerd (via initctl)
-2. Save & raise preventScreenSaver (if sleeping)
-3. Run haystack_beacon (derive 15m P-224 key + 2-bit battery tier)
-4. Restore btmanagerd, acsbtfd & preventScreenSaver
+1. If awake & HOME_SSID is set: check SSID (disconnected -> fail-safe to away)
+2. Stop acsbtfd & btmanagerd (via initctl)
+3. Save & raise preventScreenSaver (if sleeping)
+4. Run haystack_beacon (derive 15m P-224 key + 2-bit battery tier)
+5. Restore btmanagerd, acsbtfd & preventScreenSaver
         |
         v
 Arm /sys/class/rtc/rtc0/wakealarm via rtcwake
+  (uses HOME_WAKE_INTERVAL_S on HOME_SSID, AWAY_WAKE_INTERVAL_S otherwise)
         |
         v
 Wait; powerd suspends to mem when idle
