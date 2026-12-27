@@ -175,4 +175,4 @@ Keys stay local (`0600`), Apple Account passwords are never saved to disk, and t
 
 ## License
 
-[MIT](LICENSE) *(Optional `--features apple-core` builds link `os-findmy-e` / Unicorn, which upstream distributes under GPL-2.0-only. Apple's `CoreADI` and `adid` binaries are not covered by this license and must not be redistributed.)*
+[MIT](LICENSE) *(Binaries built with `--features apple-core` link `os-findmy-e` / Unicorn and are distributed under GPL-2.0-only. Apple's `CoreADI` and `adid` binaries are not covered and must not be redistributed. See [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).)*
