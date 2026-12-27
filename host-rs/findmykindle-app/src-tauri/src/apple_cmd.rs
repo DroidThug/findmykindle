@@ -332,9 +332,16 @@ fn summarize_reports(
             .get("status")
             .and_then(|s| s.parse::<u8>().ok())
             .map(battery_pct_from_status);
+        let (rep_lat, rep_lon) = if report.latitude.is_finite() && report.longitude.is_finite() {
+            (Some(report.latitude), Some(report.longitude))
+        } else {
+            (None, None)
+        };
         recent_reports.push(ReportSummaryItem {
             observed_at_unix: ts,
             battery_pct: rep_bat,
+            latitude: rep_lat,
+            longitude: rep_lon,
         });
         if last_seen_unix.is_none_or(|prev| ts >= prev) {
             last_seen_unix = Some(ts);
@@ -349,7 +356,7 @@ fn summarize_reports(
     }
 
     recent_reports.sort_by(|a, b| b.observed_at_unix.cmp(&a.observed_at_unix));
-    recent_reports.truncate(15);
+    recent_reports.truncate(50);
 
     (report_count, last_seen_unix, battery_pct, latitude, longitude, recent_reports)
 }
@@ -512,6 +519,33 @@ pub async fn apple_restore_session(
     if session.login_state().await != LoginState::LoggedOut {
         let mut guard = state.session.lock().map_err(|_| "lock poisoned")?;
         *guard = Some(session);
+        drop(guard);
+
+        // Extract account email from the saved session envelope so Settings and re-auth know who is signed in.
+        if let Ok(outer) = serde_json::from_str::<serde_json::Value>(&saved_blob) {
+            let inner = outer
+                .get("session")
+                .and_then(|v| v.as_str())
+                .and_then(|s| serde_json::from_str::<serde_json::Value>(s).ok());
+            let email = inner
+                .as_ref()
+                .and_then(|j| {
+                    j.get("username")
+                        .and_then(|v| v.as_str())
+                        .filter(|s| !s.trim().is_empty())
+                        .or_else(|| {
+                            j.get("info")
+                                .and_then(|i| i.get("account_name"))
+                                .and_then(|v| v.as_str())
+                                .filter(|s| !s.trim().is_empty())
+                        })
+                })
+                .map(|s| s.trim().to_string());
+            if let Some(em) = email {
+                let mut eguard = state.email.lock().map_err(|_| "lock poisoned")?;
+                *eguard = Some(em);
+            }
+        }
     }
 
     build_session_info(&state).await
@@ -1050,15 +1084,44 @@ pub async fn fetch_device_status(
     .to_string();
     let accessory = AccessoryKeys::from_json_str(&accessory_json).map_err(|e| e.to_string())?;
 
-    let client = ReportClient::new(session.account()).with_max_requests(Some(6));
-    let fetched = client
-        .fetch_location_history(&accessory, false)
-        .await
-        .map_err(|e| e.to_string())?;
+    // Query per-key via `fetch_key_history` (one `fetch` entry per key).
+    // Grouping all rolling keys into a single `fetch_location_history` entry
+    // causes Apple's `acsnservice/fetch` to return only a small recent subset.
+    let start_idx = ((clamped_start - paired_at_unix) / 900 - 1).max(0) as i32;
+    let end_idx = ((clamped_end - paired_at_unix) / 900).max(0) as i32;
+    let keys: Vec<KeyPair> = accessory
+        .keys_between(start_idx, end_idx)
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .map(|(_, k)| k)
+        .filter(|k| k.key_type() == KeyPairType::Primary)
+        .collect();
+
+    let client = ReportClient::new(session.account());
+    let mut all_reports: Vec<LocationReport> = Vec::new();
+    let mut seen: std::collections::HashSet<(i64, u64, u64)> = std::collections::HashSet::new();
+    for chunk in keys.chunks(250) {
+        let results = client
+            .fetch_key_history(chunk)
+            .await
+            .map_err(|e| e.to_string())?;
+        for (_, res) in results {
+            for r in res.reports {
+                let dedup = (
+                    r.observed_at.unix_timestamp(),
+                    r.latitude.to_bits(),
+                    r.longitude.to_bits(),
+                );
+                if seen.insert(dedup) {
+                    all_reports.push(r);
+                }
+            }
+        }
+    }
 
     // Extract count, latest timestamp, battery status, latest coords (for Maps buttons only), and recent list (no coords).
     let (report_count, last_seen_unix, battery_pct, latitude, longitude, recent_reports) =
-        summarize_reports(&fetched.reports, clamped_start, clamped_end);
+        summarize_reports(&all_reports, clamped_start, clamped_end);
 
     if last_seen_unix.is_some() {
         if let Ok(mut list) = load_devices_from_disk() {
@@ -1072,9 +1135,7 @@ pub async fn fetch_device_status(
         }
     }
 
-    let note = if fetched.empty_response && report_count == 0 {
-        Some("Apple returned an empty report response; try again later.".into())
-    } else if report_count == 0 {
+    let note = if report_count == 0 {
         Some("No reports found in the selected time window.".into())
     } else {
         None

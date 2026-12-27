@@ -22,11 +22,13 @@ pub struct DeviceRecord {
     pub last_report_at_unix: Option<i64>,
 }
 
-/// Single report entry for status history (never contains coordinates).
+/// Single report entry for status history (coords are used strictly for per-row Maps links).
 #[derive(Debug, Clone, Serialize)]
 pub struct ReportSummaryItem {
     pub observed_at_unix: i64,
     pub battery_pct: Option<u8>,
+    pub latitude: Option<f64>,
+    pub longitude: Option<f64>,
 }
 
 /// Summary status returned to the UI, including latest coordinates only for Maps links.
@@ -469,4 +471,163 @@ pub fn import_devices_backup(src_path: String) -> Result<Vec<DeviceRecord>, Stri
     }
     save_devices_to_disk(&devices)?;
     Ok(devices)
+}
+
+fn unix_to_rfc3339_utc(secs: i64) -> String {
+    let days = secs.div_euclid(86_400);
+    let tod = secs.rem_euclid(86_400);
+    let hh = tod / 3_600;
+    let mm = (tod % 3_600) / 60;
+    let ss = tod % 60;
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = if m <= 2 { y + 1 } else { y };
+    format!("{y:04}-{m:02}-{d:02}T{hh:02}:{mm:02}:{ss:02}Z")
+}
+
+/// Export a paired device's key/seed for an external viewer client (`opentagviewer`, `openhaystack`, `macless`).
+#[tauri::command]
+pub fn export_device_key(
+    device_id: String,
+    format: String,
+    out_path: String,
+) -> Result<String, String> {
+    let out = PathBuf::from(out_path.trim());
+    if out_path.trim().is_empty() {
+        return Err("Output path cannot be empty.".into());
+    }
+    let devices = load_devices_from_disk()?;
+    let device = devices
+        .iter()
+        .find(|d| d.id == device_id)
+        .ok_or_else(|| format!("Device '{device_id}' not found."))?;
+    let src_str = device
+        .seed_path
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| "No key or seed file path recorded for this device.".to_string())?;
+    let src_path = Path::new(src_str);
+    let raw = fs::read_to_string(src_path)
+        .map_err(|e| format!("Failed to read {src_str}: {e}"))?;
+
+    match format.as_str() {
+        "opentagviewer" => {
+            // Expect rolling seed file: "<paired_at_unix> <master_key_56hex> <skn_64hex>"
+            let line = raw
+                .lines()
+                .map(str::trim)
+                .find(|l| !l.is_empty())
+                .ok_or_else(|| format!("Seed file {src_str} is empty."))?;
+            let mut parts = line.split_whitespace();
+            let paired_str = parts
+                .next()
+                .ok_or_else(|| "This device uses a static key; export as OpenHaystack or macless-haystack instead.".to_string())?;
+            let mk_hex = parts
+                .next()
+                .ok_or_else(|| "This device uses a static key; export as OpenHaystack or macless-haystack instead.".to_string())?;
+            let skn_hex = parts
+                .next()
+                .ok_or_else(|| "This device uses a static key; export as OpenHaystack or macless-haystack instead.".to_string())?;
+            let paired_unix: i64 = paired_str
+                .parse()
+                .map_err(|_| "This device does not appear to use a rolling seed file (findmy_seed.txt).".to_string())?;
+            if mk_hex.len() != 56 || skn_hex.len() != 64 {
+                return Err("Invalid rolling seed format (expected 28-byte master key and 32-byte skn).".into());
+            }
+            let paired_iso = unix_to_rfc3339_utc(paired_unix);
+            let json = serde_json::json!({
+                "type": "accessory",
+                "master_key": mk_hex.to_ascii_lowercase(),
+                "skn": skn_hex.to_ascii_lowercase(),
+                "sks": "00".repeat(32),
+                "paired_at": paired_iso,
+                "name": device.name,
+                "model": serde_json::Value::Null,
+                "identifier": device.id,
+                "alignment_date": paired_iso,
+                "alignment_index": 0,
+            });
+            let body = serde_json::to_string_pretty(&json).map_err(|e| e.to_string())?;
+            write_private_file(&out, format!("{body}\n").as_bytes())?;
+            Ok(format!("Exported OpenTagViewer / FindMy.py accessory JSON to {}", out.display()))
+        }
+        "openhaystack" | "macless" => {
+            // Never fall back to a sibling kindle.keys for a rolling seed device!
+            let first_line = raw.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("");
+            let mut parts = first_line.split_whitespace();
+            let looks_rolling = matches!(
+                (parts.next(), parts.next(), parts.next()),
+                (Some(ts), Some(mk), Some(skn))
+                    if ts.parse::<i64>().is_ok() && mk.len() == 56 && skn.len() == 64
+            );
+            if looks_rolling {
+                return Err("This device uses a 15-minute rolling seed and cannot be exported as a static OpenHaystack / macless-haystack key. Export as OpenTagViewer / FindMy.py (.json) instead.".into());
+            }
+
+            // If seed_path pointed at haystack.key, look for sibling kindle.keys with the private key.
+            let keys_text = if raw.to_ascii_lowercase().contains("private key:") {
+                raw
+            } else if let Some(parent) = src_path.parent() {
+                let sibling = parent.join("kindle.keys");
+                if sibling.is_file() {
+                    fs::read_to_string(&sibling)
+                        .map_err(|e| format!("Failed to read sibling {}: {e}", sibling.display()))?
+                } else {
+                    return Err("Rolling seed devices export to OpenTagViewer / FindMy.py. Static OpenHaystack / macless-haystack export requires kindle.keys.".into());
+                }
+            } else {
+                return Err("Static export requires a kindle.keys file containing the private key.".into());
+            };
+
+            let mut priv_b64 = None;
+            let mut adv_b64 = None;
+            let mut hashed_b64 = None;
+            for line in keys_text.lines() {
+                let t = line.trim();
+                let lower = t.to_ascii_lowercase();
+                if lower.starts_with("private key:") {
+                    priv_b64 = t.split_once(':').map(|(_, v)| v.trim().to_string());
+                } else if lower.starts_with("advertisement key:") {
+                    adv_b64 = t.split_once(':').map(|(_, v)| v.trim().to_string());
+                } else if lower.starts_with("hashed adv key:") {
+                    hashed_b64 = t.split_once(':').map(|(_, v)| v.trim().to_string());
+                }
+            }
+            let priv_b64 = priv_b64.ok_or_else(|| "Missing 'Private key:' line in kindle.keys.".to_string())?;
+            let adv_b64 = adv_b64.unwrap_or_default();
+            let hashed_b64 = hashed_b64.unwrap_or_default();
+
+            if format == "openhaystack" {
+                let content = format!(
+                    "Private key: {priv_b64}\nAdvertisement key: {adv_b64}\nHashed adv key: {hashed_b64}\n"
+                );
+                write_private_file(&out, content.as_bytes())?;
+                Ok(format!("Exported OpenHaystack .keys file to {}", out.display()))
+            } else {
+                let arr = serde_json::json!([
+                    {
+                        "id": device.id,
+                        "name": device.name,
+                        "privateKey": priv_b64,
+                        "hashedAdvKey": hashed_b64,
+                        "colorComponents": [0.23, 0.51, 0.96, 1.0],
+                        "icon": device.emoji,
+                        "isDeployed": true
+                    }
+                ]);
+                let body = serde_json::to_string_pretty(&arr).map_err(|e| e.to_string())?;
+                write_private_file(&out, format!("{body}\n").as_bytes())?;
+                Ok(format!("Exported macless-haystack / go-haystack JSON to {}", out.display()))
+            }
+        }
+        other => Err(format!("Unsupported export format '{other}'.")),
+    }
 }

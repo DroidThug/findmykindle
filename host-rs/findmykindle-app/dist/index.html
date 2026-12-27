@@ -593,21 +593,51 @@
       margin-bottom: 8px;
     }
     .recent-list {
-      display: grid;
-      gap: 4px;
-      max-height: 220px;
+      border: 1px solid var(--border);
+      border-radius: var(--r-sm);
+      background: var(--bg-input);
+      max-height: 280px;
       overflow-y: auto;
     }
-    .recent-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      padding: 6px 10px;
-      border-radius: var(--r-sm);
-      border: 1px solid var(--border);
-      background: var(--bg-input);
+    .recent-table {
+      width: 100%;
+      border-collapse: collapse;
       font-size: 12px;
+    }
+    .recent-table thead th {
+      position: sticky;
+      top: 0;
+      z-index: 1;
+      background: var(--bg-surface);
+      color: var(--text-tertiary);
+      font-size: 10px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      text-align: left;
+      padding: 7px 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    .recent-table thead th.col-right {
+      text-align: right;
+    }
+    .recent-table tbody tr {
+      border-bottom: 1px solid var(--border);
+      transition: background 120ms ease;
+    }
+    .recent-table tbody tr:last-child {
+      border-bottom: none;
+    }
+    .recent-table tbody tr:hover {
+      background: rgba(255, 255, 255, 0.03);
+    }
+    .recent-table td {
+      padding: 7px 12px;
+      vertical-align: middle;
+    }
+    .recent-table td.col-right {
+      text-align: right;
+      white-space: nowrap;
     }
     .recent-ts {
       font-family: var(--font-mono);
@@ -615,15 +645,37 @@
       color: var(--text-secondary);
     }
     .recent-pill {
+      display: inline-block;
       font-family: var(--font-mono);
       font-variant-numeric: tabular-nums;
       font-size: 11px;
       color: var(--text-secondary);
-      padding: 2px 7px;
-      border-radius: var(--r-xs);
+      padding: 1px 7px;
+      border-radius: 999px;
       border: 1px solid var(--border);
       background: var(--bg-surface);
       white-space: nowrap;
+    }
+    .recent-map-links {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .recent-map-btn {
+      appearance: none;
+      background: transparent;
+      border: 1px solid var(--border);
+      border-radius: var(--r-xs);
+      color: var(--text-secondary);
+      font-size: 11px;
+      padding: 2px 7px;
+      cursor: pointer;
+      transition: border-color 120ms ease, color 120ms ease, background 120ms ease;
+    }
+    .recent-map-btn:hover {
+      border-color: var(--border-strong);
+      color: var(--text-primary);
+      background: var(--bg-surface);
     }
 
     /* ── Device Status Sub-view ───────────────────────────────────────────── */
@@ -1592,6 +1644,15 @@
             </div>
             <button type="button" class="btn danger-ghost sm" id="detail-remove-btn" data-onclick="removeCurrentDevice(this)">Remove</button>
           </div>
+          <div style="margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+            <span style="font-size: 11px; color: var(--text-tertiary); margin-right: 4px;">Export for viewer</span>
+            <select id="detail-export-format" aria-label="Export format" style="width: auto; min-width: 210px; padding: 5px 10px; font-size: 12px;">
+              <option value="opentagviewer">OpenTagViewer / FindMy.py (.json)</option>
+              <option value="macless">macless-haystack / go-haystack (.json)</option>
+              <option value="openhaystack">OpenHaystack (.keys)</option>
+            </select>
+            <button type="button" class="btn secondary sm" data-onclick="exportCurrentDeviceKey(this)">Export…</button>
+          </div>
         </div>
 
         <div id="detail-apple-prompt" class="info-bar warn hidden" style="margin-top: 12px;">
@@ -1758,13 +1819,21 @@
                   </button>
                 </label>
               </div>
+              <div style="margin-top: 10px;">
+                <label>Key rotation
+                  <select id="oh-key-rotation">
+                    <option value="rolling" selected>Rolling — 15-min P-224 (default · OpenTagViewer / FindMy.py)</option>
+                    <option value="static">Static — single key (legacy · classic OpenHaystack)</option>
+                  </select>
+                </label>
+              </div>
               <div class="btn-row">
                 <button type="button" class="btn" data-onclick="genKeys(this)">Generate Tracking Keys</button>
               </div>
               <details class="disclosure">
                 <summary>Advanced: output directory</summary>
                 <div class="disclosure-body">
-                  <label>Output directory (writes <code>kindle.keys</code> and <code>haystack.key</code>)<input id="keyOut" value="." /></label>
+                  <label>Output directory<input id="keyOut" value="." /></label>
                 </div>
               </details>
             </div>
@@ -1789,7 +1858,7 @@
             <div class="surface" id="bs-create-surface">
               <div class="surface-head">
                 <span class="surface-title">Create item in Apple Find My</span>
-                <button type="button" class="btn secondary xs" data-onclick="appleLoadRecoveryDevices(this)">Load Devices</button>
+                <button type="button" id="btn-load-recovery" class="btn secondary xs" data-onclick="appleLoadRecoveryDevices(this)">Load Devices</button>
               </div>
               <p class="surface-note">Unlocks your existing Find My zone key once using a trusted device's screen passcode (never saved; one attempt only) and creates a brand-new item.</p>
 
@@ -2094,6 +2163,38 @@
       <div class="modal-actions">
         <button type="button" class="btn ghost sm" data-onclick="close2faModal()">Cancel</button>
         <button type="button" id="btn-apple-2fa-submit" class="btn sm" data-onclick="appleSubmit2faCode(this)">Verify</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Password-only re-auth popup for PET renewal (Keychain recovery) -->
+  <div id="apple-reauth-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="apple-reauth-modal-title">
+    <div class="modal-sheet">
+      <div class="modal-icon" aria-hidden="true">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+          <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+        </svg>
+      </div>
+      <h3 class="modal-title" id="apple-reauth-modal-title">Confirm Apple Account Password</h3>
+      <p class="modal-sub" id="apple-reauth-sub">Saved sessions don't store your password. Re-enter it to load recovery devices.</p>
+
+      <div style="margin-top: 10px; display: grid; gap: 8px; text-align: left;">
+        <div id="apple-reauth-email-wrap" class="hidden">
+          <label for="apple-reauth-email" style="font-size: 11px; color: var(--text-tertiary);">Apple Account email</label>
+          <input id="apple-reauth-email" type="email" placeholder="you@icloud.com" autocomplete="username" />
+        </div>
+        <div>
+          <label for="apple-reauth-password" style="font-size: 11px; color: var(--text-tertiary);">Password</label>
+          <input id="apple-reauth-password" type="password" placeholder="Apple Account password" autocomplete="current-password" />
+        </div>
+      </div>
+
+      <div id="apple-reauth-modal-msg" class="modal-msg"></div>
+
+      <div class="modal-actions">
+        <button type="button" class="btn ghost sm" data-onclick="closeReauthModal()">Cancel</button>
+        <button type="button" id="btn-apple-reauth-submit" class="btn sm" data-onclick="appleSubmitReauth(this)">Continue</button>
       </div>
     </div>
   </div>
@@ -2576,19 +2677,63 @@
         wrap.classList.add("hidden");
         return;
       }
+      const table = document.createElement("table");
+      table.className = "recent-table";
+      const thead = document.createElement("thead");
+      const hr = document.createElement("tr");
+      ["Time", "Battery", "Location"].forEach((label, idx) => {
+        const th = document.createElement("th");
+        th.textContent = label;
+        if (idx === 2) th.className = "col-right";
+        hr.appendChild(th);
+      });
+      thead.appendChild(hr);
+      table.appendChild(thead);
+
+      const tbody = document.createElement("tbody");
       items.forEach((item) => {
-        const row = document.createElement("div");
-        row.className = "recent-row";
-        const ts = document.createElement("span");
-        ts.className = "recent-ts";
-        ts.textContent = formatRecentTimestamp(item && item.observed_at_unix);
+        const tr = document.createElement("tr");
+
+        const tdTime = document.createElement("td");
+        tdTime.className = "recent-ts";
+        tdTime.textContent = formatRecentTimestamp(item && item.observed_at_unix);
+        tr.appendChild(tdTime);
+
+        const tdBat = document.createElement("td");
         const pill = document.createElement("span");
         pill.className = "recent-pill";
         pill.textContent = formatBatteryLevel(item ? item.battery_pct : null);
-        row.appendChild(ts);
-        row.appendChild(pill);
-        list.appendChild(row);
+        tdBat.appendChild(pill);
+        tr.appendChild(tdBat);
+
+        const tdLoc = document.createElement("td");
+        tdLoc.className = "col-right";
+        const lat = item && typeof item.latitude === "number" ? item.latitude : null;
+        const lon = item && typeof item.longitude === "number" ? item.longitude : null;
+        if (lat !== null && lon !== null) {
+          const links = document.createElement("span");
+          links.className = "recent-map-links";
+          const mkBtn = (text, provider) => {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "recent-map-btn";
+            btn.textContent = text;
+            btn.addEventListener("click", () => openCoordsMaps(provider, lat, lon));
+            return btn;
+          };
+          links.appendChild(mkBtn("Apple Maps", "apple"));
+          links.appendChild(mkBtn("Google Maps", "google"));
+          tdLoc.appendChild(links);
+        } else {
+          tdLoc.textContent = "—";
+          tdLoc.style.color = "var(--text-tertiary)";
+        }
+        tr.appendChild(tdLoc);
+
+        tbody.appendChild(tr);
       });
+      table.appendChild(tbody);
+      list.appendChild(table);
       wrap.classList.remove("hidden");
     }
 
@@ -3020,19 +3165,42 @@
     }
 
     // ── Keys & Seed Generation ──────────────────────────────────────────────
+    function makeDeviceKeyDir(baseDir, name) {
+      const slug = (name || "kindle").toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "") || "kindle";
+      const suffix = Date.now().toString(36).slice(-6);
+      return joinPath(joinPath(baseDir, "devices"), slug + "-" + suffix);
+    }
+
     async function genKeys(btn) {
-      const outDir = val("keyOut").trim() || defaultDataDir || ".";
+      const rawOut = val("keyOut").trim() || defaultDataDir || ".";
+      const rot = (document.getElementById("oh-key-rotation") || {}).value || "rolling";
+      const name = val("oh-tracker-name").trim() || "Kindle";
+      // Isolate each device inside devices/<slug>-<id>/ when using the default app data dir.
+      const outDir = (defaultDataDir && rawOut === defaultDataDir)
+        ? makeDeviceKeyDir(defaultDataDir, name)
+        : rawOut;
       await withBusy(btn, async () => {
         clearConfirmRow();
         showBox("key-status", "Generating tracking keys…");
         try {
-          const res = await invoke("generate_keys", { outDir });
-          const text = String(res || "");
-          showBox("key-status", text, "ok");
-          const keyFile = joinPath(outDir, "haystack.key");
-          const macMatch = text.match(/BLE MAC:\s*([0-9A-Fa-f:]+)/);
-          lastKeyFingerprint = macMatch ? macMatch[1] : "";
-          showConfirmRow(keyFile, lastKeyFingerprint ? "haystack.key · " + lastKeyFingerprint : keyFile);
+          if (rot === "rolling") {
+            const res = await invoke("generate_rolling_keys", { outDir, name });
+            const text = String(res || "");
+            showBox("key-status", text, "ok");
+            document.getElementById("keyOut").value = outDir;
+            const seedFile = joinPath(outDir, "findmy_seed.txt");
+            lastKeyFingerprint = "15-min rolling";
+            showConfirmRow(seedFile, "findmy_seed.txt · " + name + " (rolling)");
+          } else {
+            const res = await invoke("generate_keys", { outDir });
+            const text = String(res || "");
+            showBox("key-status", text, "ok");
+            document.getElementById("keyOut").value = outDir;
+            const keyFile = joinPath(outDir, "haystack.key");
+            const macMatch = text.match(/BLE MAC:\s*([0-9A-Fa-f:]+)/);
+            lastKeyFingerprint = macMatch ? macMatch[1] : "";
+            showConfirmRow(keyFile, lastKeyFingerprint ? "haystack.key · " + lastKeyFingerprint : keyFile);
+          }
         } catch (e) {
           showBox("key-status", "Error: " + e, "err");
         }
@@ -3094,6 +3262,35 @@
 
     async function browseTrackerPath(btn) {
       await withBusy(btn, () => pickFileInto("trackerPath", "Select tracker backup", "json"));
+    }
+
+    async function exportCurrentDeviceKey(btn) {
+      if (!activeDeviceId) return;
+      const dev = devices.find((d) => d.id === activeDeviceId);
+      const fmt = (document.getElementById("detail-export-format") || {}).value || "opentagviewer";
+      const safeName = ((dev && dev.name) || "kindle").toLowerCase().replace(/[^a-z0-9_-]+/g, "_");
+      const defaultName = fmt === "openhaystack"
+        ? safeName + ".keys"
+        : fmt === "macless"
+        ? safeName + "-macless.json"
+        : safeName + "-accessory.json";
+      await withBusy(btn, async () => {
+        try {
+          const outPath = await invoke("pick_save_file", {
+            title: "Export key for viewer",
+            defaultName,
+          });
+          if (!outPath) return;
+          const msg = await invoke("export_device_key", {
+            deviceId: activeDeviceId,
+            format: fmt,
+            outPath,
+          });
+          showBox("detail-status", String(msg || "Exported."), "ok");
+        } catch (e) {
+          showBox("detail-status", "Export failed: " + e, "err");
+        }
+      });
     }
 
     async function exportDevicesBackup(btn) {
@@ -3562,6 +3759,84 @@
       }
     }
 
+    function openReauthModal() {
+      const modal = document.getElementById("apple-reauth-modal");
+      const sub = document.getElementById("apple-reauth-sub");
+      const emailWrap = document.getElementById("apple-reauth-email-wrap");
+      const emailInput = document.getElementById("apple-reauth-email");
+      const pwInput = document.getElementById("apple-reauth-password");
+      const msg = document.getElementById("apple-reauth-modal-msg");
+      if (!modal) return;
+      if (msg) { msg.textContent = ""; msg.className = "modal-msg"; }
+      if (pwInput) pwInput.value = "";
+      if (appleEmail) {
+        if (sub) sub.textContent = "Re-enter the password for " + appleEmail + " to load recovery devices.";
+        if (emailWrap) emailWrap.classList.add("hidden");
+        if (emailInput) emailInput.value = appleEmail;
+      } else {
+        if (sub) sub.textContent = "Saved sessions don't store your password. Sign in again to load recovery devices.";
+        if (emailWrap) emailWrap.classList.remove("hidden");
+      }
+      modal.classList.remove("hidden");
+      setTimeout(() => {
+        try { (appleEmail ? pwInput : emailInput).focus(); } catch (_) {}
+      }, 30);
+    }
+
+    function closeReauthModal() {
+      const modal = document.getElementById("apple-reauth-modal");
+      if (modal) modal.classList.add("hidden");
+      const pwInput = document.getElementById("apple-reauth-password");
+      if (pwInput) pwInput.value = "";
+    }
+
+    async function appleSubmitReauth(btn) {
+      const msg = document.getElementById("apple-reauth-modal-msg");
+      const setMsg = (text, kind) => {
+        if (!msg) return;
+        msg.textContent = text || "";
+        msg.className = "modal-msg" + (kind ? " " + kind : "");
+      };
+      const email = (appleEmail || val("apple-reauth-email")).trim();
+      const password = val("apple-reauth-password");
+      if (!email || !password) {
+        setMsg("Enter your password to continue.", "err");
+        return;
+      }
+      setMsg("Confirming with Apple…", "");
+      await withBusy(btn, async () => {
+        try {
+          const coreadiPath = val("apple-coreadi-path").trim() || null;
+          const machinePath = val("apple-machine-path").trim() || null;
+          const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || null;
+          const locale = navigator.language || null;
+          const res = await invoke("apple_login", {
+            username: email,
+            password,
+            coreadiPath,
+            machinePath,
+            timezone,
+            locale,
+          });
+          appleSessionState = (res && res.state) || appleSessionState;
+          if (res && res.email) appleEmail = res.email;
+          else appleEmail = email;
+          syncSettingsUI();
+          closeReauthModal();
+          if (appleSessionState === "require_2fa" || appleSessionState === "require_sms_2fa") {
+            open2faModal();
+            return;
+          }
+          if (isSignedIn(appleSessionState)) {
+            try { await invoke("apple_save_state"); } catch (_) {}
+            await appleLoadRecoveryDevices(document.getElementById("btn-load-recovery"));
+          }
+        } catch (e) {
+          setMsg("Sign in failed: " + e, "err");
+        }
+      });
+    }
+
     async function appleLoadRecoveryDevices(btn) {
       const sel = document.getElementById("apple-recovery-device");
       const hint = document.getElementById("bs-recovery-hint");
@@ -3585,7 +3860,12 @@
           if (hint) hint.textContent = "";
           showBox("key-status", "Loaded " + list.length + " trusted device(s). Select one and enter its screen passcode.", "ok");
         } catch (e) {
-          showBox("key-status", "Could not load recovery devices: " + e, "err");
+          const msg = String(e || "");
+          if (/password is needed|renew the PET|restored without it/i.test(msg)) {
+            openReauthModal();
+            return;
+          }
+          showBox("key-status", "Could not load recovery devices: " + msg, "err");
         }
       });
     }
@@ -3595,7 +3875,11 @@
       const passcode = val("apple-recovery-passcode");
       const name = val("apple-tracker-name").trim() || "Kindle";
       const emoji = val("apple-tracker-emoji").trim() || "📖";
-      const seedOutPath = val("seedOut").trim() || null;
+      const rawSeedOut = val("seedOut").trim();
+      const defaultSeedPath = defaultDataDir ? joinPath(defaultDataDir, "findmy_seed.txt") : "findmy_seed.txt";
+      const seedOutPath = (defaultDataDir && (!rawSeedOut || rawSeedOut === defaultSeedPath || rawSeedOut === "findmy_seed.txt"))
+        ? joinPath(makeDeviceKeyDir(defaultDataDir, name), "findmy_seed.txt")
+        : (rawSeedOut || null);
       if (idxRaw === "") {
         showBox("key-status", "Load and select a trusted device first.", "err");
         return;
@@ -3646,9 +3930,12 @@
         showPairLog("Enter the 6-digit pairing PIN shown on your Kindle.", "err", true);
         return;
       }
-      const kind = mode === "bs" ? "seed" : "key";
+      const ohRolling = mode !== "bs" && ((document.getElementById("oh-key-rotation") || {}).value || "rolling") === "rolling";
+      const kind = (mode === "bs" || ohRolling) ? "seed" : "key";
       const filePath = mode === "bs"
         ? (val("seedOut").trim() || joinPath(defaultDataDir, "findmy_seed.txt"))
+        : ohRolling
+        ? joinPath(val("keyOut").trim() || defaultDataDir || ".", "findmy_seed.txt")
         : joinPath(val("keyOut").trim() || defaultDataDir || ".", "haystack.key");
 
       const deviceName = mode === "bs"
@@ -3739,6 +4026,8 @@
       "openDeviceMaps('google')": () => openDeviceMaps("google"),
       "open2faModal()": () => open2faModal(),
       "close2faModal()": () => close2faModal(),
+      "closeReauthModal()": () => closeReauthModal(),
+      "appleSubmitReauth(this)": (b) => appleSubmitReauth(b),
       "appleLoadRecoveryDevices(this)": (b) => appleLoadRecoveryDevices(b),
       "appleCreateBeaconLive(this)": (b) => appleCreateBeaconLive(b),
       "appleSend2faCode(this)": (b) => appleSend2faCode(b),
@@ -3748,6 +4037,7 @@
       "browseMachineJson(this)": (b) => browseMachineJson(b),
       "browseTrackerPath(this)": (b) => browseTrackerPath(b),
       "exportDevicesBackup(this)": (b) => exportDevicesBackup(b),
+      "exportCurrentDeviceKey(this)": (b) => exportCurrentDeviceKey(b),
       "importDevicesBackup(this)": (b) => importDevicesBackup(b),
       "revealDataDir(this)": (b) => revealDataDir(b),
       "copyStatus('import-status', this)": (b) => copyStatus("import-status", b),
@@ -3840,18 +4130,22 @@
       if (row) row.classList.toggle("hidden", activeMapsLat === null || activeMapsLon === null);
     }
 
-    async function openDeviceMaps(provider) {
-      if (activeMapsLat === null || activeMapsLon === null) return;
+    async function openCoordsMaps(provider, lat, lon) {
+      if (lat === null || lon === null) return;
       const dev = devices.find((d) => d.id === activeDeviceId);
       const label = encodeURIComponent((dev && dev.name) || "Kindle");
       const url = provider === "google"
-        ? `https://www.google.com/maps?q=${activeMapsLat},${activeMapsLon}`
-        : `https://maps.apple.com/?ll=${activeMapsLat},${activeMapsLon}&q=${label}`;
+        ? `https://www.google.com/maps?q=${lat},${lon}`
+        : `https://maps.apple.com/?ll=${lat},${lon}&q=${label}`;
       try {
         await invoke("open_maps_url", { url });
       } catch (e) {
         showBox("detail-status", "Could not open Maps: " + e, "err");
       }
+    }
+
+    async function openDeviceMaps(provider) {
+      return openCoordsMaps(provider, activeMapsLat, activeMapsLon);
     }
 
     // ── Compact Emoji Picker (curated Find My item set) ───────────────────
