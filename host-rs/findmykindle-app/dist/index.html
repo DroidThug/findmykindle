@@ -2265,10 +2265,10 @@
           bPill.textContent = String(dev.last_battery_pct) + "%";
           stats.appendChild(bPill);
         }
-        if (dev.last_report_count !== null && dev.last_report_count !== undefined) {
+        if (dev._cached_report_count !== null && dev._cached_report_count !== undefined) {
           const rPill = document.createElement("span");
           rPill.className = "stat-pill";
-          rPill.textContent = String(dev.last_report_count) + (dev.last_report_count === 1 ? " report" : " reports");
+          rPill.textContent = String(dev._cached_report_count) + (dev._cached_report_count === 1 ? " report" : " reports");
           stats.appendChild(rPill);
         }
         if (stats.childNodes.length) right.appendChild(stats);
